@@ -44,6 +44,7 @@
 #include "loss_control.h"
 #endif
 #include "mav_endpoint.h"
+#include "wyvern/ip/ip_tunnel.h"
 #include "mabur/channel_file.h"
 #include "mabur/channel_set.h"
 #include "mabur/rc_proto.h"
@@ -382,6 +383,13 @@ static int run_radio(const maburgs::Config& cfg, const std::string& cfg_path,
   // VTX onboard recorder wish from maburplay (rec_control.h). Loopback
   // only; a failure just means the drone never gets a known wish.
   maburgs::RecControl rec_ctl;
+  // Wyvern: IP over the link (third_party/mabur wyvern/ip/ip_tunnel.h).
+  wyvern::IpTunnel ip_tunnel(cfg.link.key, wyvern::kIpToDrone);
+  if (const char* spec = std::getenv("WYVERN_IP")) {
+    std::string why;
+    if (ip_tunnel.open(spec, &why)) host.ip = &ip_tunnel;
+    std::fprintf(stderr, "maburgs: ip tunnel %s%s%s\n", spec, host.ip ? "" : " off: ", why.c_str());
+  }
   if (!rec_ctl.open(maburgs::kRecControlPort))
     std::fprintf(stderr,
                  "warning: record control port %d unusable; the VTX recorder "

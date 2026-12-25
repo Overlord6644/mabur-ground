@@ -1,6 +1,13 @@
 # What Wyvern changes in mabur-ground's files
 
-Nothing yet. One line per file here, in the commit that changes it.
+The code is mabur's `wyvern/ip` (our fork). One line per file here, in the commit that
+changes it. Build with `MABUR_DIR` on our mabur fork: the pinned submodule is upstream's
+and does not have that folder.
 
 | File | Change | Why |
 |---|---|---|
+| `gs/CMakeLists.txt` | `wyvern/ip/ip_tunnel.cpp` in `maburgs`, mabur's root as include folder | IP over the link: SSH and telemetry |
+| `gs/src/gs_host.h` | member `ip`, null when there is none (the browser build) | the same |
+| `gs/src/gs_core.cpp` | received 0x71 frames to the tunnel; sends its frames in the gaps between pictures | the same |
+| `gs/src/aggregator.cpp` | our 0x70, heard by our other card, counts as our own | the loss count stays right |
+| `gs/src/main.cpp` | opens the tunnel when `WYVERN_IP` is set | the same |

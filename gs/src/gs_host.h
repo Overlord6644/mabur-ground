@@ -10,6 +10,7 @@
 #include <string>
 
 #include "frame_stream.h"
+#include "wyvern/ip/ip_tunnel.h"
 
 namespace maburgs {
 class CtlLog;
@@ -61,6 +62,7 @@ struct GsHost {
   std::function<void(const uint8_t*, size_t)> mav_to_peer;  // a MAVLink packet to the ground app
   std::function<void(const uint8_t*, size_t)> msp_out;      // an MSP datagram to the OSD
   std::function<void()> poll_cal;                           // the calibration control port
+  wyvern::IpPort* ip = nullptr;                            // Wyvern: IP over the link; null = off
   std::function<void()> poll_mav;                           // the MAVLink endpoint
   std::function<void(uint64_t now_ms)> poll_ctl;            // record, live config, refresh requests
   std::function<HostCounters()> counters;

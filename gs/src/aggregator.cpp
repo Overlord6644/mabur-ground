@@ -1,5 +1,7 @@
 #include "aggregator.h"
 
+#include "wyvern/ip/ip_tunnel.h"
+
 #include "mabur/rc_proto.h"
 #include "mabur/sbi.h"
 #include "strf.h"
@@ -99,7 +101,7 @@ void Aggregator::on_rx_body(const mabur::node::RxBody& m) {
   const int rc_t = mabur::rc::frame_type(m.body.data(), m.body.size());
   const bool is_self =
       m.crc_ok && (rc_t == mabur::rc::T_RCF || rc_t == mabur::rc::T_NACK ||
-                   rc_t == mabur::rc::T_MAV ||
+                   rc_t == mabur::rc::T_MAV || rc_t == wyvern::kIpToDrone ||
                    mabur::rc::frozen_type(m.body.data(), m.body.size()) ==
                        mabur::rc::T_DISC);
   if (is_self) {

@@ -266,6 +266,11 @@ std::optional<std::string> GsCore::extra_verb(const std::string& v, const std::s
 }
 
 void GsCore::rc_sink(uint8_t, const std::vector<uint8_t>& f, uint64_t us) {
+  if (wyvern::is_ip_frame(mabur::rc::frame_type(f.data(), f.size()))) {
+    if (host.ip && vrx.link_state() == maburgs::VrxState::SESSION)
+      host.ip->on_frame(vrx.session_ctx(), f.data(), f.size());
+    return;
+  }
   if (maburgs::is_mav_frame(mabur::rc::frozen_type(f.data(), f.size()))) {
     mav_rx_ms = us / 1000;
     mav_tunnel.on_rc_frame(f.data(), f.size());
@@ -701,6 +706,17 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
     mav_tick_ms = drained_ms;
     mav_tick_card = sel.selected();
     mav_tunnel.flush();
+    // Wyvern: IP over the link, in the same gaps between pictures; never more
+    // than two frames of it waiting there, the RCFs queue behind them.
+    if (host.ip) {
+      const uint8_t f = latest_telem.t && drained_ms - latest_telem.rx_ms < 3000 ? latest_telem.t->flags : 0;
+      host.ip->poll(mav_linked && !cal_session.running() ? vrx.session_ctx() : mabur::rc::TagCtx{},
+                    !(f & mabur::rc::kTelemArmKnown) ? wyvern::Arm::Unknown
+                    : f & mabur::rc::kTelemArmed     ? wyvern::Arm::Armed
+                                                     : wyvern::Arm::Disarmed,
+                    host.now_us(), 2 - static_cast<int>(rcf_slot.pending()),
+                    [this](std::vector<uint8_t> frame) { mav_live_send(std::move(frame)); });
+    }
   }
   host.poll_ctl(drained_ms);
 

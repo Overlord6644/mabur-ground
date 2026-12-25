@@ -4,7 +4,7 @@ target_include_directories(mabur_gs_core
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src
   PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
 # chanmig (ScanScheduler, SurveyDwell) is header-only and pure; no link.
-target_include_directories(mabur_gs_core PUBLIC ${DEVOURER_DIR}/src)
+target_include_directories(mabur_gs_core PUBLIC ${DEVOURER_DIR}/src ${MABUR_DIR})
 target_link_libraries(mabur_gs_core PUBLIC mabur_common)
 
 # The daemon's part: shm ring, UDP, debug session, card scan, the live-config
@@ -51,7 +51,7 @@ add_library(mabur_gs_radio STATIC src/radio_frontend.cpp src/card_scan_usb.cpp s
 target_include_directories(mabur_gs_radio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(mabur_gs_radio PUBLIC mabur_gs_core mabur_gs_dot11 mabur_gs_relay mabur_common devourer)
 
-add_executable(maburgs src/main.cpp)
+add_executable(maburgs src/main.cpp ${MABUR_DIR}/wyvern/ip/ip_tunnel.cpp)
 target_include_directories(maburgs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(maburgs PRIVATE mabur_gs_host mabur_gs_radio mabur_common pthread)
 
