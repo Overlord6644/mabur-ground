@@ -11,3 +11,4 @@ and does not have that folder.
 | `gs/src/gs_core.cpp` | received 0x71 frames to the tunnel; sends its frames in the gaps between pictures | the same |
 | `gs/src/aggregator.cpp` | our 0x70, heard by our other card, counts as our own | the loss count stays right |
 | `gs/src/main.cpp` | opens the tunnel when `WYVERN_IP` is set | the same |
+| `gs/src/{ladder_controller,config}.{h,cpp}`, `gs/src/gs_core.cpp` | `link.rate_cap_headroom`, `link.rate_cap_ms` (off by default) | no faster speed than the night or heat bitrate needs |

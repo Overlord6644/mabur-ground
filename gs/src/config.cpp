@@ -406,7 +406,7 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
                 "clean_ms", "probation_ms", "penalty_base_ms", "penalty_max_ms",
                 "hold_after_down_ms", "min_between_changes_ms", "feedback_timeout_ms",
                 "starved_confirm_ms", "s3_demote", "s3_down_util",
-                "s3_settle_ms", "s3_min_syms",
+                "s3_settle_ms", "s3_min_syms", "rate_cap_headroom", "rate_cap_ms",
                 "rung_stats", "fade", "probe",
                 "rcf_slot_hold_ms", "arrival_guard_syms",
                 "nack",
@@ -507,6 +507,10 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
         static_cast<int>(get_int(r, "feedback_timeout_ms", 1000, 0, 600000, "link"));
     c.link.ladder_cfg.starved_confirm_ms =
         static_cast<int>(get_int(r, "starved_confirm_ms", 300, 0, 600000, "link"));
+    c.link.ladder_cfg.rate_cap_headroom =
+        get_num(r, "rate_cap_headroom", 0.0, 0.0, 10.0, "link");
+    c.link.ladder_cfg.rate_cap_ms =
+        static_cast<int>(get_int(r, "rate_cap_ms", 1000, 0, 600000, "link"));
 
     // s3 steady-state demote tuning (LadderCfg). s3_down_util keeps its
     // struct default (-1 sentinel) when absent from JSON and is resolved to

@@ -4,6 +4,8 @@
 #include <cassert>
 #include <cmath>
 
+#include "mabur/profile.h"
+
 namespace maburgs {
 
 const char* to_string(CtlReason r) {
@@ -25,8 +27,16 @@ const char* to_string(CtlReason r) {
     case CtlReason::HopRestore: return "hop_restore";
     case CtlReason::LadderSwap: return "ladder_swap";
     case CtlReason::Unpin: return "unpin";
+    case CtlReason::RateCap: return "rate_cap";
   }
   return "unknown";
+}
+
+double rung_src_kbps(const Rung& r) {
+  const auto spec = mabur::rc::ladder_from(mabur::rc::PhyMode::HT, static_cast<uint8_t>(r.mcs),
+                                           static_cast<uint8_t>(r.bw));
+  return 1000.0 * 0.65 * mabur::rc::phy_rate_mbps(spec[0]) /
+         (1.0 + 0.5 * (r.overhead_base + r.overhead_enh));
 }
 
 const char* to_string(ProbeGateState s) {
@@ -556,6 +566,32 @@ bool LadderController::update(const LinkHealth& h, double now_ms) {
       s3_util_start_ms_ = -1.0;
     }
   }
+
+  // 5c. Wyvern: a cap holds the video. A rung that already carries it is fast
+  // enough; above it a faster one only reaches less far. No penalty and no
+  // hold after it: nothing failed, and the cap may end at any moment.
+  const double need = cfg_.rate_cap_headroom * h.capped_kbps;
+  const auto carries = [&](int r) {
+    return need > 0.0 && rung_src_kbps(cfg_.ladder[static_cast<std::size_t>(r)]) >= need;
+  };
+  if (idx_ > 0 && carries(idx_ - 1)) {
+    if (rate_cap_start_ms_ < 0.0) rate_cap_start_ms_ = now_ms;
+    if (now_ms - rate_cap_start_ms_ >= cfg_.rate_cap_ms &&
+        now_ms - last_change_ms_ >= cfg_.min_between_changes_ms) {
+      const int from = idx_;
+      idx_ = from - 1;
+      probation_active_ = false;
+      last_change_ms_ = now_ms;
+      reset_windows();
+      mark_transition(now_ms);
+      ++counters_.demotes_rate_cap;
+      set_event(now_ms, from, idx_, CtlReason::RateCap, u_, snr_now_);
+      return true;
+    }
+  } else {
+    rate_cap_start_ms_ = -1.0;
+  }
+  if (carries(idx_)) return false;
 
   // 6. Clean margin: accrue a clean window and promote once it has been
   // sustained long enough, clear of a recent downgrade and the min-between

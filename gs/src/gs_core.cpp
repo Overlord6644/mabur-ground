@@ -792,6 +792,9 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
                                                      vrx.ctl().probe_rung()});
   if (lh.probe_tail_ms) rcf_slot.set_probe_tail_ms(*lh.probe_tail_ms);
   last_health = lh.health;
+  if (latest_telem.t && drained_ms - latest_telem.rx_ms < 3000 &&
+      (latest_telem.t->flags & mabur::rc::kTelemRateCapped))
+    last_health.capped_kbps = latest_telem.t->cmd_kbps;
   const maburgs::LinkHealth& health = last_health;
   // Loss episodes (fec.log): drained every tick whether or not the log is
   // open, so the decoder's closed-episode queue never fills. Stamped with

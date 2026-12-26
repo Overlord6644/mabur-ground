@@ -132,6 +132,14 @@ struct LadderCfg {
   // --- fade-aware demotes: cascade/hold_ms/confirm_ms
   // (Part A) and the predictive trigger (Part B) are all live. ---
   FadeCfg fade;
+
+  // --- Wyvern: no faster than the video needs ---
+  // While the drone says that a cap holds its bitrate (night mode, heat), a
+  // rung that carries rate_cap_headroom times that bitrate is fast enough: no
+  // promote from it, and after rate_cap_ms a step down from every rung above.
+  // 0 = off, as upstream.
+  double rate_cap_headroom = 0.0;
+  int rate_cap_ms = 1000;
 };
 
 // One feedback sample: measured pre-FEC and residual (post-FEC) loss for the
@@ -174,13 +182,19 @@ struct LinkHealth {
   // streak's first Clean sample (ProbeCfg::clean_bodies).
   uint64_t probe_bodies_total = 0;
   int probe_rung = -1;           // rung the sample was commanded at
+  // --- Wyvern: the bitrate a cap holds the drone at (Telem cmd_kbps while
+  // rc::kTelemRateCapped is set), 0 when none does or the telemetry is old ---
+  int capped_kbps = 0;
 };
 
 enum class CtlReason {
   None, Residual, Util, Probation, Starved, Timeout, Promote,
-  S3Residual, S3Util, Fade, PromoteProbed, HopRestore, LadderSwap, Unpin
+  S3Residual, S3Util, Fade, PromoteProbed, HopRestore, LadderSwap, Unpin, RateCap
 };
 const char* to_string(CtlReason r);
+
+// Video a rung carries in kbit/s, at the drone's default airtime budget (0.65).
+double rung_src_kbps(const Rung& r);
 
 // Continuous verdict of the probe stream. Off = no probe is commanded (the
 // feature is disabled, or the link is already on the top rung); NoInfo = one
@@ -237,6 +251,7 @@ struct CtlCounters {
   uint64_t promotes_probed = 0, probe_holds = 0;
   uint64_t demotes_s3_residual = 0, demotes_s3_util = 0;
   uint64_t demotes_fade = 0;
+  uint64_t demotes_rate_cap = 0;
 };
 
 // Measured-loss ladder controller: walks a fixed, pre-filtered list of rungs
@@ -443,6 +458,7 @@ class LadderController {
   double last_down_ms_ = -1e18;
 
   double confirm_start_ms_ = -1.0;  // -1 = no active over-down_util window
+  double rate_cap_start_ms_ = -1.0;  // -1 = a cap asks for no step down
   double clean_start_ms_ = -1.0;    // -1 = no active under-up_util window
 
   // Fade regime expiry: armed to now + fade.hold_ms by every loss-driven

@@ -93,6 +93,8 @@ s3_demote              = true   # step down on enhance-layer loss too
 s3_down_util           = 0.15   # enhance-layer loss level that triggers a step down
 s3_min_syms            = 50     # below this much traffic, a window tells us nothing
 s3_settle_ms           = 300    # ignore this check just after a rung change
+rate_cap_headroom      = 0.0    # Wyvern: with night or heat holding the bitrate, no rung faster than this many times it (0 = off)
+rate_cap_ms            = 1000   # and a step down from a faster one after this long
 
 static_overhead_base   = 0.5    # FEC overhead with static_mcs only
 static_overhead_enh    = 0.5    # ...and on the enhance layer

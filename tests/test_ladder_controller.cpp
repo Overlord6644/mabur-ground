@@ -1471,3 +1471,71 @@ TEST(blank_store_does_not_suspend_s3_decisions_only_the_ewma) {
   CHECK(ctl.last_event().reason == CtlReason::S3Residual);
   CHECK(ctl.rungs().stat(before_rung).s3_resid.n == before_n);
 }
+
+// --- Wyvern: no faster than the video needs (LadderCfg::rate_cap_headroom) ---
+// Our VRX's ladder: about 2.8, 5.6, 8.4, 17.6, 23.4 and 35.1 Mbit/s of video.
+static LadderCfg wyvern_cfg() {
+  LadderCfg cfg;
+  cfg.ladder = {{0, 0.5, 0.5, 20}, {1, 0.5, 0.5, 20}, {2, 0.5, 0.5, 20},
+                {2, 0.5, 0.5, 40}, {3, 0.5, 0.5, 40}, {4, 0.5, 0.5, 40}};
+  cfg.probe.enable = false;
+  cfg.rate_cap_headroom = 1.1;
+  return cfg;
+}
+static LinkHealth capped(int kbps, double pre = 0.0) {
+  LinkHealth h = ok(pre);
+  h.capped_kbps = kbps;
+  return h;
+}
+
+TEST(rate_cap_stops_the_climb_where_the_video_fits) {
+  LadderController ctl(wyvern_cfg());
+  double t = 0;
+  for (; t < 60000; t += 50) ctl.update(capped(7000), t);
+  CHECK(ctl.rung() == 2);
+  CHECK(ctl.counters().promotes == 2);
+  for (; t < 180000; t += 50) ctl.update(ok(0.0), t);  // the cap is gone
+  CHECK(ctl.rung() == 5);
+}
+
+TEST(rate_cap_walks_down_without_a_penalty) {
+  LadderCfg cfg = wyvern_cfg();
+  LadderController ctl(cfg);
+  double t = 0;
+  promote_to(ctl, t, 5);
+  const double from = t;
+  while (ctl.rung() == 5 && t < from + 5000) ctl.update(capped(7000), t += 50);
+  CHECK(ctl.rung() == 4 && t - from >= cfg.rate_cap_ms);
+  CHECK(ctl.last_event().reason == CtlReason::RateCap);
+  for (int i = 0; i < 400; ++i) ctl.update(capped(7000), t += 50);
+  CHECK(ctl.rung() == 2);
+  CHECK(ctl.counters().demotes_rate_cap == 3);
+  CHECK(ctl.counters().probation_fails == 0);
+  CHECK(ctl.penalized(t).empty());
+}
+
+TEST(rate_cap_leaves_the_loss_rules_alone) {
+  LadderController ctl(wyvern_cfg());
+  double t = 0;
+  for (; t < 60000; t += 50) ctl.update(capped(7000), t);
+  LinkHealth bad = capped(7000);
+  bad.residual_loss = 0.1;
+  CHECK(ctl.update(bad, t += 50) && ctl.rung() == 1);
+}
+
+TEST(rate_cap_needs_a_steady_cap) {
+  LadderController ctl(wyvern_cfg());
+  double t = 0;
+  promote_to(ctl, t, 5);
+  for (int i = 0; i < 200; ++i) ctl.update(i % 10 ? capped(7000) : ok(0.0), t += 50);
+  CHECK(ctl.rung() == 5);
+}
+
+TEST(rate_cap_is_off_by_default) {
+  LadderCfg cfg = wyvern_cfg();
+  cfg.rate_cap_headroom = 0.0;
+  LadderController ctl(cfg);
+  double t = 0;
+  for (; t < 120000; t += 50) ctl.update(capped(7000), t);
+  CHECK(ctl.rung() == 5);
+}
