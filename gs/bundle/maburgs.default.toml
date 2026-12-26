@@ -95,6 +95,9 @@ s3_min_syms            = 50     # below this much traffic, a window tells us not
 s3_settle_ms           = 300    # ignore this check just after a rung change
 rate_cap_headroom      = 0.0    # Wyvern: with night or heat holding the bitrate, no rung faster than this many times it (0 = off)
 rate_cap_ms            = 1000   # and a step down from a faster one after this long
+# rssi_floor_dbm       = [...]  # Wyvern: signal in dBm each ladder entry needs, one per entry; absent = off
+floor_margin_db        = 3.0    # with it: a step up only this far above the next entry's floor
+floor_ms               = 100    # and down after this long under the current one's
 
 static_overhead_base   = 0.5    # FEC overhead with static_mcs only
 static_overhead_enh    = 0.5    # ...and on the enhance layer

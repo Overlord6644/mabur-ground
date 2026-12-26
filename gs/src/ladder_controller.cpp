@@ -28,6 +28,7 @@ const char* to_string(CtlReason r) {
     case CtlReason::LadderSwap: return "ladder_swap";
     case CtlReason::Unpin: return "unpin";
     case CtlReason::RateCap: return "rate_cap";
+    case CtlReason::RssiFloor: return "rssi_floor";
   }
   return "unknown";
 }
@@ -374,6 +375,34 @@ bool LadderController::update(const LinkHealth& h, double now_ms) {
     return true;
   }
 
+  // 4a. Wyvern: the signal no longer carries this rung (LadderCfg::
+  // rssi_floor_dbm). All the way down at once, and exempt from
+  // min_between_changes_ms like block 4: at 15 dB a second, one rung per
+  // 150 ms comes too late. No penalty: the rung was fine, the drone turned.
+  const auto floor_of = [&](int r) {
+    const auto i = static_cast<std::size_t>(r);
+    return i < cfg_.rssi_floor_dbm.size() ? cfg_.rssi_floor_dbm[i] : -1e9;
+  };
+  if (idx_ > 0 && h.rf_rssi_dbm < floor_of(idx_)) {  // false on NaN
+    if (floor_start_ms_ < 0.0) floor_start_ms_ = now_ms;
+    if (now_ms - floor_start_ms_ >= cfg_.floor_ms) {
+      const int from = idx_;
+      while (idx_ > 0 && h.rf_rssi_dbm < floor_of(idx_)) --idx_;
+      probation_active_ = false;
+      last_down_ms_ = now_ms;
+      last_change_ms_ = now_ms;
+      reset_windows();
+      mark_transition(now_ms);
+      fade_until_ms_ = now_ms + cfg_.fade.hold_ms;
+      floor_start_ms_ = -1.0;
+      ++counters_.demotes_floor;
+      set_event(now_ms, from, idx_, CtlReason::RssiFloor, u_, snr_now_);
+      return true;
+    }
+  } else {
+    floor_start_ms_ = -1.0;
+  }
+
   // 4b. Part B: predictive fade demote. Both signals must drop together,
   // sustained continuously — a window where either condition fails OR either
   // signal is NaN breaks the run (errs toward not demoting). Latched to
@@ -596,6 +625,8 @@ bool LadderController::update(const LinkHealth& h, double now_ms) {
     rate_cap_start_ms_ = -1.0;
   }
   if (carries(idx_)) return false;
+  // Wyvern: nor to a rung whose floor the signal does not clear.
+  if (h.rf_rssi_dbm < floor_of(idx_ + 1) + cfg_.floor_margin_db) return false;
 
   // 6. Clean margin: accrue a clean window and promote once it has been
   // sustained long enough, clear of a recent downgrade and the min-between

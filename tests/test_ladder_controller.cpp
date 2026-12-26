@@ -1565,3 +1565,59 @@ TEST(rate_cap_comes_to_rest_at_any_cap) {
       CHECK(ctl.rung() == 5 || rung_src_kbps(ctl.op()) >= cap * headroom);
     }
 }
+
+// --- Wyvern: no faster than the signal carries (LadderCfg::rssi_floor_dbm) ---
+static LadderCfg floor_cfg() {
+  LadderCfg cfg = wyvern_cfg();
+  cfg.rssi_floor_dbm = {-100, -80, -76, -72, -68, -63};
+  return cfg;
+}
+static LinkHealth at_dbm(double dbm) {
+  LinkHealth h = ok(0.0);
+  h.rf_rssi_dbm = dbm;
+  return h;
+}
+
+TEST(rssi_floor_stops_the_climb) {
+  LadderController ctl(floor_cfg());
+  double t = 0;
+  for (; t < 60000; t += 50) ctl.update(at_dbm(-70), t);
+  CHECK(ctl.rung() == 2);  // -72 holds, but not by the margin of 3
+  for (; t < 120000; t += 50) ctl.update(at_dbm(-69), t);
+  CHECK(ctl.rung() == 3);
+  for (; t < 180000; t += 50) ctl.update(at_dbm(-50), t);
+  CHECK(ctl.rung() == 5);
+}
+
+TEST(rssi_floor_drops_all_the_way_at_once) {
+  LadderController ctl(floor_cfg());
+  double t = 0;
+  for (; t < 60000; t += 50) ctl.update(at_dbm(-50), t);
+  CHECK(ctl.rung() == 5);
+  const double from = t;
+  while (ctl.rung() == 5 && t < from + 5000) ctl.update(at_dbm(-83), t += 50);
+  CHECK(ctl.rung() == 0);
+  CHECK(t - from <= 150);
+  CHECK(ctl.last_event().reason == CtlReason::RssiFloor);
+  CHECK(ctl.counters().demotes_floor == 1);
+  CHECK(ctl.penalized(t).empty());
+}
+
+TEST(rssi_floor_ignores_a_blip_and_an_unknown_signal) {
+  LadderController ctl(floor_cfg());
+  double t = 0;
+  for (; t < 60000; t += 50) ctl.update(at_dbm(-50), t);
+  for (int i = 0; i < 100; ++i) {
+    ctl.update(at_dbm(i % 3 ? -50 : -90), t += 50);
+    CHECK(ctl.rung() == 5);
+  }
+  for (int i = 0; i < 100; ++i) ctl.update(ok(0.0), t += 50);
+  CHECK(ctl.rung() == 5);
+}
+
+TEST(rssi_floor_is_off_by_default) {
+  LadderController ctl(wyvern_cfg());
+  double t = 0;
+  for (; t < 60000; t += 50) ctl.update(at_dbm(-90), t);
+  CHECK(ctl.counters().demotes_floor == 0);
+}

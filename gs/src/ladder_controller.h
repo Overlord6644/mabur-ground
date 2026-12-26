@@ -141,6 +141,17 @@ struct LadderCfg {
   // picture is through sooner.
   double rate_cap_headroom = 0.0;
   int rate_cap_ms = 1000;
+
+  // --- Wyvern: no faster than the signal carries ---
+  // One floor in dBm per entry of `ladder` (best chain, h.rf_rssi_dbm); empty
+  // = off, as upstream. The loss rules act after pictures are gone, one rung
+  // at a time; a quad that turns loses 15 dB in under a second. So: below the
+  // floor of the current rung for floor_ms, straight down to the highest rung
+  // whose floor holds, and no promote until the next floor is cleared by
+  // floor_margin_db. No signal known (NaN) = no opinion.
+  std::vector<double> rssi_floor_dbm;
+  double floor_margin_db = 3.0;
+  int floor_ms = 100;
 };
 
 // One feedback sample: measured pre-FEC and residual (post-FEC) loss for the
@@ -190,7 +201,8 @@ struct LinkHealth {
 
 enum class CtlReason {
   None, Residual, Util, Probation, Starved, Timeout, Promote,
-  S3Residual, S3Util, Fade, PromoteProbed, HopRestore, LadderSwap, Unpin, RateCap
+  S3Residual, S3Util, Fade, PromoteProbed, HopRestore, LadderSwap, Unpin, RateCap,
+  RssiFloor
 };
 const char* to_string(CtlReason r);
 
@@ -254,6 +266,7 @@ struct CtlCounters {
   uint64_t demotes_s3_residual = 0, demotes_s3_util = 0;
   uint64_t demotes_fade = 0;
   uint64_t demotes_rate_cap = 0;
+  uint64_t demotes_floor = 0;
 };
 
 // Measured-loss ladder controller: walks a fixed, pre-filtered list of rungs
@@ -460,6 +473,7 @@ class LadderController {
   double last_down_ms_ = -1e18;
 
   double confirm_start_ms_ = -1.0;  // -1 = no active over-down_util window
+  double floor_start_ms_ = -1.0;  // Wyvern: signal under the rung's floor since; <0 = it holds
   double rate_cap_start_ms_ = -1.0;  // -1 = a cap asks for no step down
   double clean_start_ms_ = -1.0;    // -1 = no active under-up_util window
 

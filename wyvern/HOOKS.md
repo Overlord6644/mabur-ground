@@ -12,3 +12,4 @@ and does not have that folder.
 | `gs/src/aggregator.cpp` | our 0x70, heard by our other card, counts as our own | the loss count stays right |
 | `gs/src/main.cpp` | opens the tunnel when `WYVERN_IP` is set | the same |
 | `gs/src/{ladder_controller,config}.{h,cpp}`, `gs/src/gs_core.cpp` | `link.rate_cap_headroom`, `link.rate_cap_ms` (off by default) | no faster speed than the night or heat bitrate needs |
+| `gs/src/{ladder_controller,config}.{h,cpp}` | `link.rssi_floor_dbm`, `link.floor_margin_db`, `link.floor_ms` (off by default) | a weak signal takes the speed down at once, before the pictures are lost |

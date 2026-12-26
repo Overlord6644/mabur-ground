@@ -407,6 +407,7 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
                 "hold_after_down_ms", "min_between_changes_ms", "feedback_timeout_ms",
                 "starved_confirm_ms", "s3_demote", "s3_down_util",
                 "s3_settle_ms", "s3_min_syms", "rate_cap_headroom", "rate_cap_ms",
+                "rssi_floor_dbm", "floor_margin_db", "floor_ms",
                 "rung_stats", "fade", "probe",
                 "rcf_slot_hold_ms", "arrival_guard_syms",
                 "nack",
@@ -511,6 +512,24 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
         get_num(r, "rate_cap_headroom", 0.0, 0.0, 10.0, "link");
     c.link.ladder_cfg.rate_cap_ms =
         static_cast<int>(get_int(r, "rate_cap_ms", 1000, 0, 600000, "link"));
+    // Wyvern: one signal floor per ladder entry, never falling with speed.
+    c.link.ladder_cfg.floor_margin_db =
+        get_num(r, "floor_margin_db", 3.0, 0.0, 20.0, "link");
+    c.link.ladder_cfg.floor_ms =
+        static_cast<int>(get_int(r, "floor_ms", 100, 0, 5000, "link"));
+    if (r.contains("rssi_floor_dbm")) {
+      const Value& fl = r["rssi_floor_dbm"];
+      if (!fl.is_array() || fl.size() != c.link.ladder_cfg.ladder.size())
+        fail("link.rssi_floor_dbm", "want one number per usable link.ladder entry");
+      double last = -200.0;
+      for (const Value& v : fl) {
+        if (!v.is_number()) fail("link.rssi_floor_dbm", "want numbers (dBm)");
+        const double x = v.get<double>();
+        if (x < last || x > 0.0)
+          fail("link.rssi_floor_dbm", "want dBm, each at least the one before");
+        c.link.ladder_cfg.rssi_floor_dbm.push_back(last = x);
+      }
+    }
 
     // s3 steady-state demote tuning (LadderCfg). s3_down_util keeps its
     // struct default (-1 sentinel) when absent from JSON and is resolved to
