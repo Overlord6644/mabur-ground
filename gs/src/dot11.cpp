@@ -4,6 +4,7 @@
 
 #include "RadiotapBuilder.h"
 #include "TxMode.h"
+#include "mabur/ack_link.h"
 
 namespace maburgs {
 namespace {
@@ -25,7 +26,7 @@ const std::vector<uint8_t>& max_range_radiotap() {
 }  // namespace
 
 std::vector<uint8_t> build_control_frame(uint16_t seq, const uint8_t* body,
-                                         size_t len) {
+                                         size_t len, bool acks) {
   const auto& rt = max_range_radiotap();
   std::vector<uint8_t> f(rt.size() + kDot11 + len);
   std::memcpy(f.data(), rt.data(), rt.size());
@@ -37,6 +38,7 @@ std::vector<uint8_t> build_control_frame(uint16_t seq, const uint8_t* body,
   std::memset(d + 4, 0xff, 6);
   std::memcpy(d + 10, kSa, 6);
   std::memcpy(d + 16, kSa, 6);
+  wyvern::ack_mark(d, acks);
   const uint16_t seq_ctl = static_cast<uint16_t>(seq << 4);
   d[22] = static_cast<uint8_t>(seq_ctl & 0xff);
   d[23] = static_cast<uint8_t>(seq_ctl >> 8);
@@ -45,7 +47,7 @@ std::vector<uint8_t> build_control_frame(uint16_t seq, const uint8_t* body,
 }
 
 bool sa_canonical(const uint8_t* dot11, size_t len) {
-  return len >= 16 && std::memcmp(dot11 + 10, kSa, 6) == 0;
+  return len >= 16 && (std::memcmp(dot11 + 10, kSa, 6) == 0 || wyvern::ack_from_camera(dot11, len));
 }
 
 size_t dot11_body_offset(const uint8_t* dot11, size_t len) {

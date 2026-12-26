@@ -18,6 +18,7 @@ channel  = "auto"               # "auto" = measure the set at start and move the
                                 # a hop order moves it to the pick or the pin. A pinned member is static:
                                 # the in-flight hop below runs only in auto mode.
 tx_card = -1               # card that transmits to the drone; -1 = pick the one with the best signal
+hw_ack  = false            # the first USB card's radio acknowledges the video, the drone's (radio.ack_retries) repeats what it lost
 relays  = []               # CPE510 mabur-relay units, "ipv4:port" each (UDP 8310, numeric -- no hostnames); each is a card after the USB cards.
                            # Keep it empty while running maburcal (docs/calibration.md)
 

@@ -66,6 +66,9 @@ class RadioFrontend : public LinkCard {
     // mutexed push per CRC-good frame on the RX thread the GS has no
     // consumer for.
     bool usb_late_gauge = false;
+    // Wyvern: this card's radio acknowledges the drone's video packets, which the
+    // drone's radio then repeats when lost (mabur/ack_link.h). One card only.
+    bool hw_ack = false;
   };
 
   RadioFrontend(Cfg cfg, BodyQueue& out);
@@ -129,6 +132,10 @@ class RadioFrontend : public LinkCard {
   uint64_t rp_tsfl_hist_[kPaceBuckets] = {};
   uint64_t rp_host_hist_[kPaceBuckets] = {};
   uint64_t rp_last_report_us_ = 0;
+  // Wyvern: acknowledged packets, those that came by a repeat, those that came twice
+  uint64_t ack_n_ = 0, ack_again_ = 0, ack_twice_ = 0;
+  int ack_seq_ = -1;
+  std::atomic<bool> acks_{false};
 
   Cfg cfg_;
   BodyQueue& out_;

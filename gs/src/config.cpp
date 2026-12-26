@@ -189,7 +189,7 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
   bool radio_cards_absent = false;
   if (j.contains("radio")) {
     const Value& r = j["radio"];
-    check_keys(r, "radio", {"channel", "channels", "cards", "tx_card", "scan", "relays"});
+    check_keys(r, "radio", {"channel", "channels", "cards", "tx_card", "scan", "relays", "hw_ack"});
     if (r.contains("channels")) {
       g_line = r["channels"].line();
       if (!r["channels"].is_array()) fail("radio.channels", "not an array");
@@ -228,6 +228,7 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
       note_default("radio", "channel", "auto");
     }
     c.radio.tx_card = static_cast<int>(get_int(r, "tx_card", -1, -1, 15, "radio"));
+    c.radio.hw_ack = get_bool(r, "hw_ack", false, "radio");
     if (r.contains("relays")) {
       g_line = r["relays"].line();
       if (!r["relays"].is_array()) fail("radio.relays", "not an array");

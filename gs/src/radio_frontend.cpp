@@ -1,5 +1,6 @@
 #include "radio_frontend.h"
 
+#include <algorithm>
 #include <functional>
 
 #include <libusb.h>
@@ -21,6 +22,7 @@
 #include "logger.h"
 #include "mabur/ht40.h"
 #include "mabur/node.h"
+#include "mabur/ack_link.h"
 
 namespace maburgs {
 namespace {
@@ -210,6 +212,15 @@ bool RadioFrontend::open_and_start() {
                dev_cfg.tuning.disable_cca
                    ? "OFF -- TX will not defer to co-channel traffic"
                    : "ON -- TX defers to any decodable 802.11 preamble (chip default)");
+  if (cfg_.hw_ack) {  // Wyvern: without it the link flies as before
+    devourer::MacAddr mac{};
+    std::copy(wyvern::kAckGround, wyvern::kAckGround + 6, mac.bytes.begin());
+    bool on = false;
+    try { on = device_->SetAckResponder(mac); } catch (const std::exception&) {}
+    acks_.store(on, std::memory_order_release);
+    std::fprintf(stderr, "maburgs radio card %d: acknowledges the video: %s\n",
+                 static_cast<int>(cfg_.card_id), on ? "yes" : "FAILED, off");
+  }
   ready_.store(true, std::memory_order_release);
   alive_.store(true, std::memory_order_release);
   rx_thread_ = std::thread([this] {
@@ -243,6 +254,12 @@ void RadioFrontend::on_packet(const Packet& pkt) {
   const uint64_t now = mono_us_now();
   if (!a.crc_err) {
     own_.fetch_add(1, std::memory_order_relaxed);
+    if (wyvern::ack_from_camera(pkt.Data.data(), pkt.Data.size())) {
+      ++ack_n_;
+      if (pkt.Data[1] & 0x08) ++ack_again_;  // 802.11's retry bit
+      if (ack_seq_ == m.mac_seq) ++ack_twice_;
+      ack_seq_ = m.mac_seq;
+    }
     // Own airtime, CRC-good own frames only.
     const uint16_t r = a.data_rate;
     const uint8_t mcs = (r >= 0x0C && r <= 0x13) ? static_cast<uint8_t>(r - 0x0C)
@@ -309,6 +326,11 @@ void RadioFrontend::on_packet(const Packet& pkt) {
                    (unsigned long long)(rp_tsfl_sum_ / rp_n_), th,
                    (unsigned long long)(rp_host_sum_ / rp_n_), hh);
     }
+    if (ack_n_ > 0)
+      std::fprintf(stderr, "maburgs ack card %d: n=%llu repeated=%llu twice=%llu\n",
+                   static_cast<int>(cfg_.card_id), (unsigned long long)ack_n_,
+                   (unsigned long long)ack_again_, (unsigned long long)ack_twice_);
+    ack_n_ = ack_again_ = ack_twice_ = 0;
     rp_n_ = rp_gaps_ = rp_tsfl_sum_ = rp_host_sum_ = 0;
     for (int i = 0; i < kPaceBuckets; ++i)
       rp_tsfl_hist_[i] = rp_host_hist_[i] = 0;
@@ -435,7 +457,8 @@ bool RadioFrontend::send_control(const std::vector<uint8_t>& body) {
     tx_fail_.fetch_add(1, std::memory_order_relaxed);
     return false;
   }
-  const auto frame = build_control_frame(tx_seq_, body.data(), body.size());
+  const auto frame = build_control_frame(tx_seq_, body.data(), body.size(),
+                                         acks_.load(std::memory_order_acquire));
   tx_seq_ = static_cast<uint16_t>((tx_seq_ + 1) & 0xFFF);
   bool ok = false;
   try { ok = device_->send_packet(frame.data(), frame.size()); } catch (const std::ios_base::failure&) {}

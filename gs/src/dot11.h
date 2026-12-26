@@ -14,10 +14,11 @@ namespace maburgs {
 // 57:42:75:05:d6:00, broadcast DA, seq<<4) + body. Builds the GS's own
 // uplink 0x40 control frame. The drone's video downlink switched to QoS-Data
 // (A-MPDU), but the uplink RCF remains probe-req (unchanged by the wire change).
-std::vector<uint8_t> build_control_frame(uint16_t seq, const uint8_t* body, size_t len);
+// acks (Wyvern): say in it that this card acknowledges the video (mabur/ack_link.h).
+std::vector<uint8_t> build_control_frame(uint16_t seq, const uint8_t* body, size_t len, bool acks = false);
 
 // Pure: true when the dot11 header's SA (bytes 10..15) is the canonical
-// mabur SA. Frames too short to carry an SA are not canonical.
+// mabur SA, or the one the drone's acknowledged packets carry (Wyvern). Frames too short to carry an SA are not canonical.
 bool sa_canonical(const uint8_t* dot11, size_t len);
 
 // Pure: byte offset of the mabur body inside a dot11 frame, keyed on the

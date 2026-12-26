@@ -1,4 +1,5 @@
 #include "mtest.h"
+#include "mabur/ack_link.h"
 #include "dot11.h"
 #include <cstring>
 using namespace maburgs;
@@ -37,6 +38,23 @@ TEST(sa_canonical_filters_by_source_address) {
   auto frame = maburgs::build_control_frame(7, body, sizeof(body));
   const size_t rt = frame.size() - 24 - sizeof(body);  // radiotap length
   CHECK(maburgs::sa_canonical(frame.data() + rt, frame.size() - rt));
+}
+
+// Wyvern (mabur/ack_link.h of mabur)
+TEST(acknowledging_card_says_so_and_takes_the_drones_other_address) {
+  const uint8_t body[3] = {1, 2, 3};
+  const auto off = maburgs::build_control_frame(7, body, sizeof(body));
+  const auto on = maburgs::build_control_frame(7, body, sizeof(body), true);
+  const size_t rt = on.size() - 24 - sizeof(body);
+  CHECK(!wyvern::ack_marked(off.data() + rt, off.size() - rt));
+  CHECK(wyvern::ack_marked(on.data() + rt, on.size() - rt));
+  CHECK(maburgs::sa_canonical(on.data() + rt, on.size() - rt));
+  uint8_t d[30] = {0x88};
+  std::memcpy(d + 4, wyvern::kAckGround, 6);
+  std::memcpy(d + 10, wyvern::kAckCamera, 6);
+  CHECK(maburgs::sa_canonical(d, sizeof(d)));
+  d[15] ^= 1;
+  CHECK(!maburgs::sa_canonical(d, sizeof(d)));
 }
 
 TEST(dot11_body_offset_keys_on_frame_control) {
