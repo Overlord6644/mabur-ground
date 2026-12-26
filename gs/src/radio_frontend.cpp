@@ -257,8 +257,10 @@ void RadioFrontend::on_packet(const Packet& pkt) {
     if (wyvern::ack_from_camera(pkt.Data.data(), pkt.Data.size())) {
       ++ack_n_;
       if (pkt.Data[1] & 0x08) ++ack_again_;  // 802.11's retry bit
-      if (ack_seq_ == m.mac_seq) ++ack_twice_;
-      ack_seq_ = m.mac_seq;
+      uint64_t& at = ack_at_[m.mac_seq & 0xFFF];
+      ++ack_n_all_;
+      if (at && ack_n_all_ - at < 1024) ++ack_twice_;  // 4096 numbers: not a new round
+      at = ack_n_all_;
     }
     // Own airtime, CRC-good own frames only.
     const uint16_t r = a.data_rate;

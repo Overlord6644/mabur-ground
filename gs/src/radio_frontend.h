@@ -134,7 +134,8 @@ class RadioFrontend : public LinkCard {
   uint64_t rp_last_report_us_ = 0;
   // Wyvern: acknowledged packets, those that came by a repeat, those that came twice
   uint64_t ack_n_ = 0, ack_again_ = 0, ack_twice_ = 0;
-  int ack_seq_ = -1;
+  uint64_t ack_at_[4096] = {};  // per number, ack_n_all_ when it last came
+  uint64_t ack_n_all_ = 1024;
   std::atomic<bool> acks_{false};
 
   Cfg cfg_;
