@@ -1473,13 +1473,14 @@ TEST(blank_store_does_not_suspend_s3_decisions_only_the_ewma) {
 }
 
 // --- Wyvern: no faster than the video needs (LadderCfg::rate_cap_headroom) ---
-// Our VRX's ladder: about 2.8, 5.6, 8.4, 17.6, 23.4 and 35.1 Mbit/s of video.
+// Our VRX's ladder: 2.6, 5.0, 7.1, 13.2, 17.6 and 26.0 Mbit/s of video, as the
+// camera set them on the bench (2026-12-26).
 static LadderCfg wyvern_cfg() {
   LadderCfg cfg;
   cfg.ladder = {{0, 0.5, 0.5, 20}, {1, 0.5, 0.5, 20}, {2, 0.5, 0.5, 20},
                 {2, 0.5, 0.5, 40}, {3, 0.5, 0.5, 40}, {4, 0.5, 0.5, 40}};
   cfg.probe.enable = false;
-  cfg.rate_cap_headroom = 1.1;
+  cfg.rate_cap_headroom = 1.5;
   return cfg;
 }
 static LinkHealth capped(int kbps, double pre = 0.0) {
@@ -1492,8 +1493,8 @@ TEST(rate_cap_stops_the_climb_where_the_video_fits) {
   LadderController ctl(wyvern_cfg());
   double t = 0;
   for (; t < 60000; t += 50) ctl.update(capped(7000), t);
-  CHECK(ctl.rung() == 2);
-  CHECK(ctl.counters().promotes == 2);
+  CHECK(ctl.rung() == 3);
+  CHECK(ctl.counters().promotes == 3);
   for (; t < 180000; t += 50) ctl.update(ok(0.0), t);  // the cap is gone
   CHECK(ctl.rung() == 5);
 }
@@ -1508,8 +1509,8 @@ TEST(rate_cap_walks_down_without_a_penalty) {
   CHECK(ctl.rung() == 4 && t - from >= cfg.rate_cap_ms);
   CHECK(ctl.last_event().reason == CtlReason::RateCap);
   for (int i = 0; i < 400; ++i) ctl.update(capped(7000), t += 50);
-  CHECK(ctl.rung() == 2);
-  CHECK(ctl.counters().demotes_rate_cap == 3);
+  CHECK(ctl.rung() == 3);
+  CHECK(ctl.counters().demotes_rate_cap == 2);
   CHECK(ctl.counters().probation_fails == 0);
   CHECK(ctl.penalized(t).empty());
 }
@@ -1520,7 +1521,7 @@ TEST(rate_cap_leaves_the_loss_rules_alone) {
   for (; t < 60000; t += 50) ctl.update(capped(7000), t);
   LinkHealth bad = capped(7000);
   bad.residual_loss = 0.1;
-  CHECK(ctl.update(bad, t += 50) && ctl.rung() == 1);
+  CHECK(ctl.update(bad, t += 50) && ctl.rung() == 2);
 }
 
 TEST(rate_cap_needs_a_steady_cap) {
@@ -1538,4 +1539,29 @@ TEST(rate_cap_is_off_by_default) {
   double t = 0;
   for (; t < 120000; t += 50) ctl.update(capped(7000), t);
   CHECK(ctl.rung() == 5);
+}
+
+TEST(rung_src_is_what_the_camera_sets) {
+  const double seen[] = {2600, 5000, 7100, 13200, 17600, 26000};
+  const auto l = wyvern_cfg().ladder;
+  for (size_t i = 0; i < l.size(); ++i) CHECK(std::fabs(rung_src_kbps(l[i]) - seen[i]) < 60);
+}
+
+// The drone says "capped" only where the rung carries the cap: whatever the cap,
+// the two rules together must come to rest (seen on the bench: 2 -> 3 -> 2 ...).
+TEST(rate_cap_comes_to_rest_at_any_cap) {
+  for (double headroom : {1.0, 1.5, 3.0})
+    for (int cap = 1000; cap <= 50000; cap += 100) {
+      LadderCfg cfg = wyvern_cfg();
+      cfg.rate_cap_headroom = headroom;
+      LadderController ctl(cfg);
+      double t = 0;
+      uint64_t moves = 0;
+      for (; t < 90000; t += 50) {
+        const bool moved = ctl.update(capped(cap <= rung_src_kbps(ctl.op()) ? cap : 0), t);
+        if (t > 60000) moves += moved;
+      }
+      CHECK(moves == 0);
+      CHECK(ctl.rung() == 5 || rung_src_kbps(ctl.op()) >= cap * headroom);
+    }
 }

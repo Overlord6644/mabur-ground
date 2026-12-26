@@ -137,7 +137,8 @@ struct LadderCfg {
   // While the drone says that a cap holds its bitrate (night mode, heat), a
   // rung that carries rate_cap_headroom times that bitrate is fast enough: no
   // promote from it, and after rate_cap_ms a step down from every rung above.
-  // 0 = off, as upstream.
+  // 0 = off, as upstream; else at least 1. More leaves air free, so that each
+  // picture is through sooner.
   double rate_cap_headroom = 0.0;
   int rate_cap_ms = 1000;
 };
@@ -193,7 +194,8 @@ enum class CtlReason {
 };
 const char* to_string(CtlReason r);
 
-// Video a rung carries in kbit/s, at the drone's default airtime budget (0.65).
+// Video a rung carries in kbit/s: the drone's own sum (run_bitrate_policy), with
+// its defaults for the airtime budget and for what each MCS really delivers.
 double rung_src_kbps(const Rung& r);
 
 // Continuous verdict of the probe stream. Off = no probe is commanded (the

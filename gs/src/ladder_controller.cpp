@@ -33,10 +33,14 @@ const char* to_string(CtlReason r) {
 }
 
 double rung_src_kbps(const Rung& r) {
+  // mabur's AirClockCfg::efficiency_20 / _40 (drone/src/config.h)
+  static constexpr double kEff[2][8] = {{0.93, 0.88, 0.84, 0.80, 0.76, 0.76, 0.78, 0.76},
+                                        {0.77, 0.75, 0.75, 0.75, 0.74, 0.77, 0.76, 0.75}};
+  const double eff = kEff[r.bw == 40][std::clamp(r.mcs, 0, 7)];
   const auto spec = mabur::rc::ladder_from(mabur::rc::PhyMode::HT, static_cast<uint8_t>(r.mcs),
                                            static_cast<uint8_t>(r.bw));
-  return 1000.0 * 0.65 * mabur::rc::phy_rate_mbps(spec[0]) /
-         (1.0 + 0.5 * (r.overhead_base + r.overhead_enh));
+  return 1000.0 * 0.65 * eff * mabur::rc::phy_rate_mbps(spec[0]) /
+         (1.0 + 0.6 * r.overhead_base + 0.4 * r.overhead_enh);
 }
 
 const char* to_string(ProbeGateState s) {
