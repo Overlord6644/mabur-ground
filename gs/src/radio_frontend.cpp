@@ -218,6 +218,7 @@ bool RadioFrontend::open_and_start() {
     bool on = false;
     try { on = device_->SetAckResponder(mac); } catch (const std::exception&) {}
     acks_.store(on, std::memory_order_release);
+    ack_qdb_ = 0;
     std::fprintf(stderr, "maburgs radio card %d: acknowledges the video: %s\n",
                  static_cast<int>(cfg_.card_id), on ? "yes" : "FAILED, off");
   }
@@ -254,12 +255,18 @@ void RadioFrontend::on_packet(const Packet& pkt) {
   const uint64_t now = mono_us_now();
   if (!a.crc_err) {
     own_.fetch_add(1, std::memory_order_relaxed);
+    if (a.physt) ack_power_.heard(std::max(a.rssi[0], a.rssi[1]), now);  // Wyvern
     if (wyvern::ack_from_camera(pkt.Data.data(), pkt.Data.size())) {
       ++ack_n_;
       if (pkt.Data[1] & 0x08) ++ack_again_;  // 802.11's retry bit
       uint64_t& at = ack_at_[m.mac_seq & 0xFFF];
       ++ack_n_all_;
-      if (at && ack_n_all_ - at < 1024) ++ack_twice_;  // 4096 numbers: not a new round
+      const bool twice = at && ack_n_all_ - at < 1024;  // 4096 numbers: not a new round
+      ack_twice_ += twice;
+      if (ack_guard_.packet(twice, now))
+        std::fprintf(stderr, "maburgs ack card %d: the drone does not hear, pause %llu, rssi %d/%d\n",
+                     static_cast<int>(cfg_.card_id), (unsigned long long)ack_guard_.gave_up(),
+                     a.rssi[0], a.rssi[1]);
       at = ack_n_all_;
     }
     // Own airtime, CRC-good own frames only.
@@ -459,8 +466,18 @@ bool RadioFrontend::send_control(const std::vector<uint8_t>& body) {
     tx_fail_.fetch_add(1, std::memory_order_relaxed);
     return false;
   }
+  if (acks_.load(std::memory_order_acquire)) {  // Wyvern
+    const int q = ack_power_.want(mono_us_now());
+    if (q != ack_qdb_) {
+      const uint64_t t0 = mono_us_now();
+      try { device_->SetTxPowerOffsetQdb(q); ack_qdb_ = q; } catch (const std::ios_base::failure&) {}
+      std::fprintf(stderr, "maburgs ack card %d: power %s, %llu us\n", static_cast<int>(cfg_.card_id),
+                   q ? "low, the drone is near" : "full", (unsigned long long)(mono_us_now() - t0));
+    }
+  }
   const auto frame = build_control_frame(tx_seq_, body.data(), body.size(),
-                                         acks_.load(std::memory_order_acquire));
+                                         acks_.load(std::memory_order_acquire) &&
+                                             ack_guard_.on(mono_us_now()));
   tx_seq_ = static_cast<uint16_t>((tx_seq_ + 1) & 0xFFF);
   bool ok = false;
   try { ok = device_->send_packet(frame.data(), frame.size()); } catch (const std::ios_base::failure&) {}

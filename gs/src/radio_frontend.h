@@ -8,6 +8,8 @@
 #include <thread>
 #include <vector>
 
+#include "mabur/ack_link.h"
+
 #include <libusb.h>
 
 #include "body_queue.h"
@@ -137,6 +139,9 @@ class RadioFrontend : public LinkCard {
   uint64_t ack_at_[4096] = {};  // per number, ack_n_all_ when it last came
   uint64_t ack_n_all_ = 1024;
   std::atomic<bool> acks_{false};
+  wyvern::AckGuard ack_guard_;
+  wyvern::AckPower ack_power_;
+  int ack_qdb_ = 0;  // set now; the sending side only
 
   Cfg cfg_;
   BodyQueue& out_;
