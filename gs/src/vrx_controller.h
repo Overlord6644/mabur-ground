@@ -219,6 +219,7 @@ class VrxController {
   uint8_t rec_wish_ = 0;
   uint8_t idr_epoch_ = 0;
   bool refresh_wait_ = false;
+  bool wait_sent_ = false;
   double last_rcf_ms_ = -1e18;
   int16_t snr_off_ = 0;
 };

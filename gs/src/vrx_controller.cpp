@@ -93,7 +93,8 @@ std::optional<VrxController::Out> VrxController::step(double now_ms,
   // Wyvern: while a keyframe is awaited the order goes out more often; the
   // ladder keeps its own pace.
   const bool due = now_ms - last_fb_ms_ >= cfg_.feedback_ms;
-  if (!due && !(refresh_wait_ && cfg_.refresh_feedback_ms > 0 &&
+  // Once more when it came, so that the camera stops repeating it.
+  if (!due && !((refresh_wait_ || wait_sent_) && cfg_.refresh_feedback_ms > 0 &&
                 now_ms - last_rcf_ms_ >= cfg_.refresh_feedback_ms))
     return std::nullopt;
   last_rcf_ms_ = now_ms;
@@ -133,7 +134,8 @@ mabur::rc::Rcf VrxController::build_rcf() {
   r.fec_overhead_enh = cur_op_.overhead_enh;
   r.hop_ch = hop_ch_;
   r.hop_epoch = hop_epoch_;
-  r.rec = rec_wish_;
+  r.rec = static_cast<uint8_t>(rec_wish_ | (refresh_wait_ ? mabur::rc::kRefreshWait : 0));  // Wyvern
+  wait_sent_ = refresh_wait_;
   r.idr_epoch = idr_epoch_;
   r.snr_off = snr_off_;
   // Probe stream MCS: the ladder names a rung to probe on

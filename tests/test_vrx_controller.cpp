@@ -83,6 +83,34 @@ TEST(rcf_more_often_while_a_keyframe_is_awaited) {
   CHECK(waiting >= 55 && waiting <= 61);  // at 0, 20 and 40 of each 50 ms, minus the keep-alive's
 }
 
+// Wyvern: the camera repeats keyframes while it hears rc::kRefreshWait, so the
+// word that one came goes out at once, once, beside the recorder's own bits.
+TEST(the_camera_hears_that_the_keyframe_came) {
+  VrxCfg cfg;
+  cfg.ladder = default_ladder();
+  cfg.feedback_ms = 1000;
+  cfg.refresh_feedback_ms = 20;
+  VrxController vrx(cfg);
+  vrx.set_rec_wish(mabur::rc::kRecKnown);
+  int waiting = 0, told = 0, wrong = 0;
+  for (int t = 0; t < 2500; t += 5) {
+    vrx.on_video(t);
+    if (t == 500) link(vrx, t);
+    vrx.set_refresh_wait(t >= 2100 && t < 2200);
+    auto out = vrx.step(t, healthy());
+    if (!out || out->is_disc || t < 2100) continue;
+    const auto r = mabur::rc::parse_rcf(out->frame.data(), out->frame.size());
+    if (!r) { ++wrong; continue; }
+    const bool w = (r->rec & mabur::rc::kRefreshWait) != 0;
+    if (!(r->rec & mabur::rc::kRecKnown) || w != (t < 2200)) ++wrong;
+    if (w) ++waiting;
+    else if (t <= 2220) ++told;
+  }
+  CHECK(wrong == 0);
+  CHECK(waiting >= 4 && waiting <= 6);
+  CHECK(told == 1);
+}
+
 // Bench (GS session 0232, escape 144 -> 112): the drone took the
 // hop order from an RCF, then processed a keep-alive DISC it had received on
 // the OLD channel just after it -- proposal 144 != its new channel 112 ->
