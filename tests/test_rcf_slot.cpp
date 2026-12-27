@@ -50,6 +50,22 @@ TEST(period_is_learned_from_first_bodies) {
   CHECK(s.period_ms() > 16.5 && s.period_ms() < 17.1);
 }
 
+// Wyvern: a file copy may send anywhere in the idle, never in a burst.
+TEST(idle_now_is_the_whole_gap_and_nothing_else) {
+  RcfSlotter s = cadenced();       // the burst that began at 1170 is on air
+  CHECK(!s.idle_now(1173));
+  s.on_au_complete(1174, false);
+  CHECK(s.idle_now(1174));
+  CHECK(s.idle_now(1182));         // the grace is long over
+  CHECK(!s.idle_now(1184));        // the next burst is due at 1187
+  s.on_au_first(1187);
+  CHECK(!s.idle_now(1188));
+  s.on_au_complete(1190, true);    // a probe follows: not before it is over
+  CHECK(!s.idle_now(1190));
+  s.on_probe_tail(1191);
+  CHECK(s.idle_now(1191));
+}
+
 TEST(completion_close_to_next_burst_is_skipped_then_next_releases) {
   RcfSlotter s = cadenced();                    // next burst due ~1187
   s.on_au_complete(1178, false);

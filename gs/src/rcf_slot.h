@@ -101,6 +101,12 @@ class RcfSlotter {
   void on_probe_tail(uint64_t now_ms);
   // Would a send at now_ms be on air before the next burst is due?
   bool idle_ahead(uint64_t now_ms) const;
+  // Wyvern: anywhere in the idle between two AUs, not only at its start: the
+  // last burst is off air, the next not begun and not due yet.
+  bool idle_now(uint64_t now_ms) const {
+    return have_au_ && have_first_ && last_au_ms_ >= last_first_ms_ && now_ms >= idle_from_ms_ &&
+           idle_ahead(now_ms);
+  }
   double period_ms() const { return period_ms_; }
   // Airtime of the probe body trailing every ENH burst, ms; 0 = none
   // commanded. Runtime: the probe MCS follows the rung.

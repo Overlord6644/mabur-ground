@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -390,6 +391,16 @@ static int run_radio(const maburgs::Config& cfg, const std::string& cfg_path,
     std::string why;
     if (ip_tunnel.open(spec, &why)) host.ip = &ip_tunnel;
     std::fprintf(stderr, "maburgs: ip tunnel %s%s%s\n", spec, host.ip ? "" : " off: ", why.c_str());
+    // /tmp/wyvern/transfer, touched again and again by who copies files
+    // (wyvern tools/deploy/devices.py): 4 s after the last touch it is over.
+    host.ip_transfer = [next = std::time_t{0}, on = false]() mutable {
+      const std::time_t t = std::time(nullptr);
+      if (t == next) return on;
+      next = t;
+      struct stat s{};
+      on = stat("/tmp/wyvern/transfer", &s) == 0 && t >= s.st_mtime && t - s.st_mtime < 4;
+      return on;
+    };
   }
   if (!rec_ctl.open(maburgs::kRecControlPort))
     std::fprintf(stderr,

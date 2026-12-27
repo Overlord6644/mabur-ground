@@ -63,6 +63,7 @@ struct GsHost {
   std::function<void(const uint8_t*, size_t)> msp_out;      // an MSP datagram to the OSD
   std::function<void()> poll_cal;                           // the calibration control port
   wyvern::IpPort* ip = nullptr;                            // Wyvern: IP over the link; null = off
+  std::function<bool()> ip_transfer;                       // Wyvern: a file copy runs, the craft on the ground
   std::function<void()> poll_mav;                           // the MAVLink endpoint
   std::function<void(uint64_t now_ms)> poll_ctl;            // record, live config, refresh requests
   std::function<HostCounters()> counters;

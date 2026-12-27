@@ -709,13 +709,23 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
     // Wyvern: IP over the link, in the same gaps between pictures; never more
     // than two frames of it waiting there, the RCFs queue behind them.
     if (host.ip) {
+      // A file copy uses the whole gap, not only its start: at the ground's 10
+      // pictures a second there are few of them (30 kB/s, 2026-12-27). Not
+      // the pictures' own time: the drone hears nothing while it sends.
+      const bool transfer = host.ip_transfer && host.ip_transfer();
+      const bool now = transfer && rcf_slot.idle_now(drained_ms);
       const uint8_t f = latest_telem.t && drained_ms - latest_telem.rx_ms < 3000 ? latest_telem.t->flags : 0;
       host.ip->poll(mav_linked && !cal_session.running() ? vrx.session_ctx() : mabur::rc::TagCtx{},
-                    !(f & mabur::rc::kTelemArmKnown) ? wyvern::Arm::Unknown
+                    transfer                         ? wyvern::Arm::Transfer
+                    : !(f & mabur::rc::kTelemArmKnown) ? wyvern::Arm::Unknown
                     : f & mabur::rc::kTelemArmed     ? wyvern::Arm::Armed
                                                      : wyvern::Arm::Disarmed,
-                    host.now_us(), 2 - static_cast<int>(rcf_slot.pending()),
-                    [this](std::vector<uint8_t> frame) { mav_live_send(std::move(frame)); });
+                    host.now_us(), now ? 1 : 2 - static_cast<int>(rcf_slot.pending()),
+                    [this, now](std::vector<uint8_t> frame) {
+                      if (!now) return mav_live_send(std::move(frame));
+                      if (!cal_session.radio_silent(mav_tick_ms))
+                        send_control_frame({std::move(frame), 0, mav_tick_card, false});
+                    });
     }
   }
   host.poll_ctl(drained_ms);
