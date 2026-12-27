@@ -11,6 +11,7 @@ and does not have that folder.
 | `gs/src/gs_core.cpp` | received 0x71 frames to the tunnel; sends its frames in the gaps between pictures | the same |
 | `gs/src/aggregator.cpp` | our 0x70, heard by our other card, counts as our own | the loss count stays right |
 | `gs/src/main.cpp` | opens the tunnel when `WYVERN_IP` is set | the same |
+| `gs/src/{vrx_controller.h,vrx_controller.cpp,vrx_cfg.h,config.h,config.cpp,gs_core.cpp}` | `link.refresh_feedback_ms` (0 = off) | at weak signal the request for a keyframe got lost too, and the next one went 50 ms later |
 | `gs/src/{refresh_requester.h,config.h,config.cpp,gs_core.cpp}` | `link.refresh_retry_ms` (300, as before) | a keyframe lost on the way was asked for again only after 300 ms: the picture stood still |
 | `gs/src/{ladder_controller,config}.{h,cpp}`, `gs/src/gs_core.cpp` | `link.rate_cap_headroom`, `link.rate_cap_ms` (off by default) | no faster speed than the night or heat bitrate needs |
 | `gs/src/{dot11,radio_frontend,config}.{h,cpp}`, `gs/src/main.cpp` | `radio.hw_ack` (off by default), mabur's `mabur/ack_link.h` | the radio chips repeat a lost packet by themselves, as APFPV's do |

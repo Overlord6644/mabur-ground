@@ -64,6 +64,25 @@ TEST(rcf_pacing_and_keepalive_disc) {
   CHECK(disc == 5);                // keep-alive at 1000 ms: t=500,1500,2500,3500,4500 (fix a)
 }
 
+// Wyvern: link.refresh_feedback_ms. More RCFs only while a keyframe is awaited.
+TEST(rcf_more_often_while_a_keyframe_is_awaited) {
+  VrxCfg cfg;
+  cfg.ladder = default_ladder();
+  cfg.feedback_ms = 50;
+  cfg.refresh_feedback_ms = 20;
+  VrxController vrx(cfg);
+  int early = 0, calm = 0, waiting = 0;
+  for (int t = 0; t < 3000; t += 5) {
+    vrx.on_video(t);
+    if (t == 500) link(vrx, t);
+    vrx.set_refresh_wait(t >= 2000);
+    if (auto out = vrx.step(t, healthy()); out && !out->is_disc)
+      (t >= 2000 ? waiting : t >= 1000 ? calm : early)++;
+  }
+  CHECK(calm >= 18 && calm <= 21);
+  CHECK(waiting >= 55 && waiting <= 61);  // at 0, 20 and 40 of each 50 ms, minus the keep-alive's
+}
+
 // Bench (GS session 0232, escape 144 -> 112): the drone took the
 // hop order from an RCF, then processed a keep-alive DISC it had received on
 // the OLD channel just after it -- proposal 144 != its new channel 112 ->

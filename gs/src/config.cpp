@@ -407,7 +407,7 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
                 "clean_ms", "probation_ms", "penalty_base_ms", "penalty_max_ms",
                 "hold_after_down_ms", "min_between_changes_ms", "feedback_timeout_ms",
                 "starved_confirm_ms", "s3_demote", "s3_down_util",
-                "s3_settle_ms", "s3_min_syms", "rate_cap_headroom", "rate_cap_ms", "refresh_retry_ms",
+                "s3_settle_ms", "s3_min_syms", "rate_cap_headroom", "rate_cap_ms", "refresh_retry_ms", "refresh_feedback_ms",
                 "rssi_floor_dbm", "floor_margin_db", "floor_ms",
                 "rung_stats", "fade", "probe",
                 "rcf_slot_hold_ms", "arrival_guard_syms",
@@ -515,6 +515,8 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
         static_cast<int>(get_int(r, "rate_cap_ms", 1000, 0, 600000, "link"));
     c.link.refresh_retry_ms =
         static_cast<int>(get_int(r, "refresh_retry_ms", 300, 50, 5000, "link"));
+    c.link.refresh_feedback_ms =
+        static_cast<int>(get_int(r, "refresh_feedback_ms", 0, 0, 5000, "link"));
     // Wyvern: one signal floor per ladder entry, never falling with speed.
     c.link.ladder_cfg.floor_margin_db =
         get_num(r, "floor_margin_db", 3.0, 0.0, 20.0, "link");

@@ -14,6 +14,7 @@ inline VrxCfg vrx_cfg_from(const Config& cfg, uint8_t op_channel) {
   v.key = cfg.link.key;
   v.op_channel = op_channel;
   v.feedback_ms = cfg.link.feedback_ms;
+  v.refresh_feedback_ms = cfg.link.refresh_feedback_ms;
   v.beacon_keepalive_ms = cfg.link.beacon_keepalive_ms;
   v.ladder = cfg.link.ladder_cfg;
   v.pin_mcs = cfg.link.static_mcs;

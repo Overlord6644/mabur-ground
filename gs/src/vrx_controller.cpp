@@ -90,10 +90,16 @@ std::optional<VrxController::Out> VrxController::step(double now_ms,
     last_keepalive_ms_ = now_ms;
     return Out{mabur::rc::pack_disc(rz_.beacon(now_ms), cfg_.key), true};
   }
-  if (now_ms - last_fb_ms_ < cfg_.feedback_ms) return std::nullopt;
-  last_fb_ms_ = now_ms;
+  // Wyvern: while a keyframe is awaited the order goes out more often; the
+  // ladder keeps its own pace.
+  const bool due = now_ms - last_fb_ms_ >= cfg_.feedback_ms;
+  if (!due && !(refresh_wait_ && cfg_.refresh_feedback_ms > 0 &&
+                now_ms - last_rcf_ms_ >= cfg_.refresh_feedback_ms))
+    return std::nullopt;
+  last_rcf_ms_ = now_ms;
+  if (due) last_fb_ms_ = now_ms;
 
-  if (cfg_.pin_mcs < 0) {
+  if (due && cfg_.pin_mcs < 0) {
     if (ctrl_.update(health, now_ms)) sync_op_();
   }
   mabur::rc::Rcf r = build_rcf();

@@ -19,6 +19,7 @@ struct VrxCfg {
   mabur::LinkKey key = mabur::kDefaultLinkKey;
   uint8_t op_channel = 149;
   int feedback_ms = 100;
+  int refresh_feedback_ms = 0;  // Wyvern: the same while a keyframe is awaited; 0 = off
   int beacon_keepalive_ms = 1000;
   // Measured-loss ladder controller config (see LinkCfg::ladder_cfg,
   // config.h). Consulted every tick unless pinned.
@@ -144,6 +145,7 @@ class VrxController {
   // GS-requested IDR epoch for every RCF: GsCore sets it from its
   // RefreshRequester each tick.
   void set_idr_epoch(uint8_t e) { idr_epoch_ = e; }
+  void set_refresh_wait(bool w) { refresh_wait_ = w; }  // Wyvern
   // Phase lock: maburplay's sensor-rate offset (via RecControl), carried in
   // every RCF. 0 = no steering.
   void set_snr_off(int16_t mfps) { snr_off_ = mfps; }
@@ -216,6 +218,8 @@ class VrxController {
   uint8_t hop_epoch_ = 0;
   uint8_t rec_wish_ = 0;
   uint8_t idr_epoch_ = 0;
+  bool refresh_wait_ = false;
+  double last_rcf_ms_ = -1e18;
   int16_t snr_off_ = 0;
 };
 

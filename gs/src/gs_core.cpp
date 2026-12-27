@@ -778,6 +778,7 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
   refresh.set_retry_ms(static_cast<uint64_t>(cfg.link.refresh_retry_ms));
   if (in_session) refresh.poll(drained_ms);
   vrx.set_idr_epoch(refresh.epoch());
+  vrx.set_refresh_wait(refresh.armed());
   for (const auto& e : refresh.take_events()) {
     if (!logs.fec) continue;
     if (e.kind == 'I')
