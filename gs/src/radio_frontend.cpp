@@ -147,6 +147,8 @@ bool RadioFrontend::open_and_start() {
   // (The 0x41e8 protect_pathb_agc knob was chased here too — exonerated:
   // the real path-B killer was the DPDT pin-mux, fixed by devourer's eFEM
   // pinmux port; see DEVOURER_DPDT_MODE in RtlJaguar3Device.)
+  if (cfg_.xtal_cap >= 0) dev_cfg.tuning.xtal_cap = static_cast<uint8_t>(cfg_.xtal_cap);  // Wyvern
+  xtal_.start(cfg_.xtal_track ? cfg_.xtal_cap : -1);
   driver_ = std::make_unique<WiFiDriver>(logger_);
   // Realtek-only controls follow (energy/NHM reads, FastRetune, TX power),
   // so a radio that is not an IRtlRadio is refused like an unsupported chip.
@@ -256,6 +258,8 @@ void RadioFrontend::on_packet(const Packet& pkt) {
   if (!a.crc_err) {
     own_.fetch_add(1, std::memory_order_relaxed);
     if (a.physt) ack_power_.heard(std::max(a.rssi[0], a.rssi[1]), now);  // Wyvern
+    // Wyvern: only OFDM reports carry the offset; the video is HT, from 0x0C up
+    if (cfg_.xtal_track && a.physt && a.data_rate >= 0x0C) xtal_.heard(a.cfo_tail);
     if (wyvern::ack_from_camera(pkt.Data.data(), pkt.Data.size())) {
       ++ack_n_;
       if (pkt.Data[1] & 0x08) ++ack_again_;  // 802.11's retry bit
@@ -461,6 +465,29 @@ NhmBusyRead RadioFrontend::read_nhm_busy() {
   return out;
 }
 
+// Wyvern: from the sending side, in the gap between two pictures. Never from the
+// receiving thread, which has to be free for the register access to complete.
+void RadioFrontend::follow_crystal() {
+  const uint64_t now = mono_us_now();
+  const int cap = xtal_.step(now);
+  if (cap >= 0) {
+    try {
+      device_->SetXtalCap(cap);
+      xtal_.done(cap);
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "maburgs crystal card %d: trim %d not set: %s\n",
+                   static_cast<int>(cfg_.card_id), cap, e.what());
+    }
+  }
+  if (cap < 0 && now - xtal_said_ < 5000000) return;
+  xtal_said_ = now;
+  const auto s = xtal_.state();
+  std::fprintf(stderr, "maburgs crystal card %d: offset %.1f, %ld packets, trim %d%s, %llu us\n",
+               static_cast<int>(cfg_.card_id), s.offset, s.packets, s.cap,
+               s.gave_up ? " (does not obey, left alone)" : "",
+               (unsigned long long)(mono_us_now() - now));
+}
+
 bool RadioFrontend::send_control(const std::vector<uint8_t>& body) {
   if (!ready_.load(std::memory_order_acquire) || !device_) {
     tx_fail_.fetch_add(1, std::memory_order_relaxed);
@@ -481,6 +508,7 @@ bool RadioFrontend::send_control(const std::vector<uint8_t>& body) {
     std::fprintf(stderr, "maburgs ack card %d: repeats %s\n", static_cast<int>(cfg_.card_id),
                  room ? "on" : "off, weak signal");
   }
+  if (cfg_.xtal_track) follow_crystal();
   const auto frame = build_control_frame(tx_seq_, body.data(), body.size(),
                                          acks_.load(std::memory_order_acquire) && room &&
                                              ack_guard_.on(mono_us_now()));

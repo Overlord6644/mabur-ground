@@ -163,6 +163,20 @@ TEST(fec_symbol_size_wrong_length_rejected) {
   CHECK(threw);
 }
 
+TEST(crystal_trim_is_the_chips_own_and_fixed_unless_set) {  // Wyvern
+  auto cfg = maburgs::load_config(write_tmp("[radio]\ntx_card = 0\n"));
+  CHECK(cfg.radio.xtal_cap == -1);
+  CHECK(!cfg.radio.xtal_track);
+  cfg = maburgs::load_config(write_tmp("[radio]\nxtal_cap = 51\nxtal_track = true\n"));
+  CHECK(cfg.radio.xtal_cap == 51);
+  CHECK(cfg.radio.xtal_track);
+  for (const char* bad : {"[radio]\nxtal_cap = 128\n", "[radio]\nxtal_track = true\n"}) {
+    bool threw = false;
+    try { maburgs::load_config(write_tmp(bad)); } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+  }
+}
+
 TEST(tx_card_validates_against_an_explicit_card_list_only) {
   // An explicit list is a fact at load time, so it is range-checked here.
   const std::string two_cards =

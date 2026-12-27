@@ -189,7 +189,7 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
   bool radio_cards_absent = false;
   if (j.contains("radio")) {
     const Value& r = j["radio"];
-    check_keys(r, "radio", {"channel", "channels", "cards", "tx_card", "scan", "relays", "hw_ack"});
+    check_keys(r, "radio", {"channel", "channels", "cards", "tx_card", "scan", "relays", "hw_ack", "xtal_cap", "xtal_track"});
     if (r.contains("channels")) {
       g_line = r["channels"].line();
       if (!r["channels"].is_array()) fail("radio.channels", "not an array");
@@ -229,6 +229,11 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
     }
     c.radio.tx_card = static_cast<int>(get_int(r, "tx_card", -1, -1, 15, "radio"));
     c.radio.hw_ack = get_bool(r, "hw_ack", false, "radio");
+    c.radio.xtal_cap = static_cast<int>(get_int(r, "xtal_cap", -1, -1, 127, "radio"));
+    c.radio.xtal_track = get_bool(r, "xtal_track", false, "radio");
+    // The chip keeps the last trim over a restart of this program: without a
+    // start value the follower's range would move with every restart.
+    if (c.radio.xtal_track && c.radio.xtal_cap < 0) fail("radio.xtal_track", "needs radio.xtal_cap");
     if (r.contains("relays")) {
       g_line = r["relays"].line();
       if (!r["relays"].is_array()) fail("radio.relays", "not an array");

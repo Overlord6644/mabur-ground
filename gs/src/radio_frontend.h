@@ -20,6 +20,7 @@
 #include "own_air.h"
 #include "scout_radio.h"
 #include "usb_late.h"
+#include "xtal_track.h"
 
 // Forward declarations for devourer types
 class WiFiDriver;
@@ -71,6 +72,10 @@ class RadioFrontend : public LinkCard {
     // Wyvern: this card's radio acknowledges the drone's video packets, which the
     // drone's radio then repeats when lost (mabur/ack_link.h). One card only.
     bool hw_ack = false;
+    // Wyvern: the crystal's trim at start (-1 = as the chip has it), and whether
+    // it then follows the drone's (xtal_track.h).
+    int xtal_cap = -1;
+    bool xtal_track = false;
   };
 
   RadioFrontend(Cfg cfg, BodyQueue& out);
@@ -143,6 +148,9 @@ class RadioFrontend : public LinkCard {
   wyvern::AckPower ack_power_;
   bool ack_room_ = false;  // the sending thread's
   int ack_qdb_ = 0;  // set now; the sending side only
+  XtalTrack xtal_;           // Wyvern
+  uint64_t xtal_said_ = 0;   // the sending side only
+  void follow_crystal();
 
   Cfg cfg_;
   BodyQueue& out_;

@@ -19,6 +19,8 @@ channel  = "auto"               # "auto" = measure the set at start and move the
                                 # the in-flight hop below runs only in auto mode.
 tx_card = -1               # card that transmits to the drone; -1 = pick the one with the best signal
 hw_ack  = false            # the first USB card's radio acknowledges the video, the drone's (radio.ack_retries) repeats what it lost
+xtal_cap   = -1            # the first USB card's crystal trim, 0 to 127; -1 = as the chip has it
+xtal_track = false         # and turned while flying to stay on the drone's crystal (heat moves both); needs xtal_cap
 relays  = []               # CPE510 mabur-relay units, "ipv4:port" each (UDP 8310, numeric -- no hostnames); each is a card after the USB cards.
                            # Keep it empty while running maburcal (docs/calibration.md)
 

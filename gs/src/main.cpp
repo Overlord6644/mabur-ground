@@ -308,6 +308,7 @@ static int run_radio(const maburgs::Config& cfg, const std::string& cfg_path,
     fc.width_mhz = rx_width;
     fc.card_id = static_cast<uint8_t>(i);
     fc.hw_ack = cfg.radio.hw_ack && i == 0;  // Wyvern: two would answer at the same instant
+    if (i == 0) { fc.xtal_cap = cfg.radio.xtal_cap; fc.xtal_track = cfg.radio.xtal_track; }  // Wyvern: that radio's own value
     fronts.push_back(std::make_unique<maburgs::RadioFrontend>(fc, queue));
   }
   for (int k = 0; k < n_relays; ++k) {
