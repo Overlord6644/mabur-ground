@@ -775,6 +775,7 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
   // `start` arrives long before the drone powers up, and every outage)
   // they would only pile up `I` rows; arming still bumps at once, and the
   // first in-session poll retries at once if the last bump is 300 ms old.
+  refresh.set_retry_ms(static_cast<uint64_t>(cfg.link.refresh_retry_ms));
   if (in_session) refresh.poll(drained_ms);
   vrx.set_idr_epoch(refresh.epoch());
   for (const auto& e : refresh.take_events()) {

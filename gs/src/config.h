@@ -216,6 +216,7 @@ struct LinkCfg {
   // {7,0.1}->{7,0.2}.
   // Same-rate fixed pairs: overhead is a base/enh pair; the
   // struct default duplicates each rung's value into both fields.
+  int refresh_retry_ms = 300;  // Wyvern: a keyframe that did not come is asked for again after this
   LadderCfg ladder_cfg{{{0, 2.0, 2.0},
                         {2, 1.0, 1.0},
                         {4, 0.5, 0.5},

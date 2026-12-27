@@ -77,11 +77,14 @@ class RefreshRequester {
   // Retry cadence; maburgs calls it once per main-loop iteration while in
   // a session (no drone to hear a retry otherwise).
   void poll(uint64_t now_ms) {
-    if (!armed_ || now_ms < last_bump_ms_ + kRetryMs) return;
+    if (!armed_ || now_ms < last_bump_ms_ + retry_ms_) return;
     ++c_.retries;
     ++retries_this_;             // before the bump: the 'I' row carries its retry ordinal
     bump_(now_ms);
   }
+
+  // Wyvern: link.refresh_retry_ms. The drone sends no two within 100 ms.
+  void set_retry_ms(uint64_t ms) { retry_ms_ = ms; }
 
   uint8_t epoch() const { return epoch_; }
   bool armed() const { return armed_; }
@@ -129,6 +132,7 @@ class RefreshRequester {
     events_.push_back({'H', reason_, epoch_, now_ms, heal, retries_this_});
   }
 
+  uint64_t retry_ms_ = kRetryMs;
   bool armed_ = false;
   Reason reason_ = Reason::kHole;
   uint8_t epoch_ = 0;

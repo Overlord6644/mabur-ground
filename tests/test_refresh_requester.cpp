@@ -63,6 +63,18 @@ TEST(aus_skipped_before_a_clearing_irap_arm_nothing) {
   CHECK(t.armed());
 }
 
+TEST(retry_ms_can_be_shorter) {  // Wyvern
+  RefreshRequester q;
+  q.set_retry_ms(100);
+  q.note_au(0, false, false, 0, 0, 1000);
+  q.poll(1099);
+  CHECK(q.counters().retries == 0);
+  q.poll(1100);
+  CHECK(q.counters().retries == 1);
+  q.poll(1199);
+  CHECK(q.counters().retries == 1);
+}
+
 TEST(retries_every_300_ms_while_armed) {
   RefreshRequester q;
   q.note_au(0, false, false, 0, 0, 0);
