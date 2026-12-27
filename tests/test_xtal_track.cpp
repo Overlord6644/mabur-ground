@@ -12,7 +12,7 @@ namespace {
 struct Pair {
   XtalTrack t;
   int cap = 51, writes = 0;
-  double way = -1.4;       // raw units per step
+  double way = -2.2;       // raw units per step
   double off = 0;          // offset at trim 51
   int per_period = 2000;   // packets
   double noise = 15;
@@ -73,7 +73,7 @@ TEST(one_step_at_a_time_and_never_beyond_the_range) {
 }
 
 TEST(a_radio_that_turns_the_other_way_is_put_back_and_left) {
-  Pair p; p.off = 12; p.way = 1.4;
+  Pair p; p.off = 12; p.way = 2.2;
   p.run(50);
   CHECK(p.cap == 51);
   CHECK(p.t.state().gave_up);

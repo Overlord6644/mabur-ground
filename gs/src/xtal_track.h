@@ -13,7 +13,7 @@ namespace maburgs {
 // Not devourer's cfo_track: that one averages every network it hears (the home
 // Wi-Fi too), and guesses which way to turn. Here only the drone's own packets
 // count, and the way is the measured one (RTL8822E, 2026-12-27): one step up
-// takes the offset down by about 1.4 of its raw units.
+// takes the offset down by about 2.2 of its raw units.
 //
 // heard() on the receiving thread, step() on the sending one.
 class XtalTrack {
