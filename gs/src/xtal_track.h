@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -13,26 +14,34 @@ namespace maburgs {
 // Not devourer's cfo_track: that one averages every network it hears (the home
 // Wi-Fi too), and guesses which way to turn. Here only the drone's own packets
 // count, and the way is the measured one (RTL8822E, 2026-12-27): one step up
-// takes the offset down by about 2.2 of its raw units.
+// takes the offset down by 2.2 to 4 of its raw units.
+//
+// By as many steps as the offset asks for: on the bench the camera's heat moved it by
+// 13 units in 12 s, and at 5 MHz only a few are borne.
 //
 // heard() on the receiving thread, step() on the sending one.
 class XtalTrack {
  public:
-  static constexpr uint64_t kPeriodUs = 2000000;
-  static constexpr int kMinPackets = 50;       // fewer say nothing
-  static constexpr double kStart = 5, kStop = 2;  // raw units: starts beyond, stops within
-  static constexpr int kRange = 16;            // steps from the start value; 20 MHz bears more
-  static constexpr double kWorse = 6;          // this much worse than before: it does not obey
-  static constexpr uint64_t kLostUs = 30000000;  // unheard this long: back to the start value
+  static constexpr uint64_t kPeriodUs = 500000;
+  static constexpr int kMinPackets = 20;       // fewer say nothing
+  static constexpr double kPerStep = 4.0;      // raw units: 2.2 were measured, up to 4 on a warm radio; no overshoot
+  static constexpr double kStart = 2.5;        // smaller offsets are left ...
+  static constexpr double kNoise = 20;         // ... and, over the root of the packets, what may be chance
+  static constexpr int kMaxStep = 6;           // at once
+  static constexpr int kRange = 45;            // steps from the start value
+  static constexpr double kWorse = 6;          // this much worse after a change ...
+  static constexpr int kMaxWorse = 3;          // ... so often in a row: it does not obey
+  static constexpr uint64_t kPauseUs = 30000000;  // then the start value, and no change for so long
+  static constexpr uint64_t kLostUs = 30000000;   // unheard this long: back to the start value
 
   // cap < 0: off.
   void start(int cap) {
     std::lock_guard<std::mutex> l(m_);
     base_ = cap_ = cap;
     sum_ = n_ = 0;
-    next_ = heard_ = 0;
-    moving_ = false;
-    gave_up_ = false;
+    next_ = heard_ = pause_ = 0;
+    changed_ = false;
+    worse_ = 0;
   }
 
   void heard(int raw) {
@@ -54,30 +63,27 @@ class XtalTrack {
     sum_ = n_ = 0;
     if (!enough) {
       if (now - heard_ < kLostUs || cap_ == base_) return -1;
-      moving_ = false;
+      changed_ = false;
       return base_;
     }
-    if (gave_up_) return -1;
     const double mag = std::fabs(offset_);
-    if (!moving_) {
-      if (mag <= kStart) return -1;
-      moving_ = true;
-      from_ = mag;
-    } else if (mag <= kStop) {
-      moving_ = false;
-      return -1;
-    } else if (mag > from_ + kWorse) {
-      gave_up_ = true;
-      moving_ = false;
+    if (changed_) worse_ = mag > from_ + kWorse ? worse_ + 1 : 0;
+    changed_ = false;
+    if (worse_ >= kMaxWorse) {
+      worse_ = 0;
+      pause_ = now + kPauseUs;
       return cap_ == base_ ? -1 : base_;
     }
-    const int want = cap_ + (offset_ > 0 ? 1 : -1);
-    if (want < 0 || want > 127 || std::abs(want - base_) > kRange) return -1;
-    return want;
+    if (now < pause_ || mag <= kStart + kNoise / std::sqrt(double(packets_))) return -1;
+    const int by = std::min(kMaxStep, std::max(1, static_cast<int>(std::lround(mag / kPerStep))));
+    const int want = std::clamp(cap_ + (offset_ > 0 ? by : -by), std::max(0, base_ - kRange), std::min(127, base_ + kRange));
+    return want == cap_ ? -1 : want;
   }
 
   void done(int cap) {
     std::lock_guard<std::mutex> l(m_);
+    changed_ = cap != base_ || pause_ == 0;
+    from_ = std::fabs(offset_);
     cap_ = cap;
     sum_ = n_ = 0;  // what came before the change is not its result
   }
@@ -85,7 +91,7 @@ class XtalTrack {
   struct State { int cap; double offset; long packets; bool gave_up; };
   State state() const {
     std::lock_guard<std::mutex> l(m_);
-    return {cap_, offset_, packets_, gave_up_};
+    return {cap_, offset_, packets_, next_ < pause_};
   }
 
  private:
@@ -93,8 +99,10 @@ class XtalTrack {
   int base_ = -1, cap_ = -1;
   long sum_ = 0, n_ = 0, packets_ = 0;
   uint64_t next_ = 0, heard_ = 0;
+  uint64_t pause_ = 0;
   double offset_ = 0, from_ = 0;
-  bool moving_ = false, gave_up_ = false;
+  bool changed_ = false;  // the last period began with a new trim
+  int worse_ = 0;
 };
 
 }  // namespace maburgs

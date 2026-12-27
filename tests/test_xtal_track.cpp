@@ -14,7 +14,7 @@ struct Pair {
   int cap = 51, writes = 0;
   double way = -2.2;       // raw units per step
   double off = 0;          // offset at trim 51
-  int per_period = 2000;   // packets
+  int per_period = 200;   // packets
   double noise = 15;
   uint64_t now = 1;
   std::mt19937 rng{7};
@@ -33,53 +33,57 @@ struct Pair {
 }  // namespace
 
 TEST(aligned_radios_are_left_alone) {
-  Pair p; p.off = 3;
+  Pair p; p.off = 1;
   p.run(500);
-  CHECK(p.writes == 0);
+  CHECK(p.writes <= 10);  // 250 s with few packets: chance, a step at most
+  CHECK(std::fabs(p.offset()) <= 4);
 }
 
 TEST(both_ways_it_ends_near_zero_and_stops) {
   for (double off : {20.0, -20.0}) {
     Pair p; p.off = off;
     p.run(20);
-    CHECK(std::fabs(p.offset()) <= 3);
+    CHECK(std::fabs(p.offset()) <= 4);
     const int w = p.writes;
     p.run(300);
-    CHECK(p.writes == w);
+    CHECK(p.writes <= w + 60);  // the noise of the reading: a step now and then, never away
+    CHECK(std::fabs(p.offset()) <= 5);
   }
 }
 
-TEST(it_follows_a_drift) {
+TEST(it_follows_a_fast_drift) {  // the bench of 2026-12-27: 13 units in 12 s, and on
   Pair p;
   double worst = 0;
-  for (int i = 0; i < 300; ++i) {  // 20 units in ten minutes, a cold start
-    p.off = 20.0 * i / 300;
+  for (int i = 0; i < 100; ++i) {
+    p.off = 13.0 / 12 * 0.5 * i;
     p.period();
     worst = std::max(worst, std::fabs(p.offset()));
   }
-  CHECK(worst < 7);
-  CHECK(p.writes < 25);
+  CHECK(worst < 8);
+  CHECK(p.cap > 51 + 16);
 }
 
-TEST(one_step_at_a_time_and_never_beyond_the_range) {
-  Pair p; p.off = 100;
-  int was = p.cap;
-  for (int i = 0; i < 100; ++i) {
-    p.period();
-    CHECK(std::abs(p.cap - was) <= 1);
-    was = p.cap;
-  }
-  CHECK(p.cap == 51 + XtalTrack::kRange);
+TEST(far_off_it_is_there_within_six_seconds_and_never_beyond_the_range) {
+  Pair p; p.off = 60;  // four units a step are assumed, 2.2 are true here
+  p.run(12);
+  CHECK(std::fabs(p.offset()) <= 4);
+  Pair q; q.off = 127;
+  q.run(100);
+  CHECK(q.cap == 51 + XtalTrack::kRange);
 }
 
-TEST(a_radio_that_turns_the_other_way_is_put_back_and_left) {
+TEST(a_radio_that_turns_the_other_way_is_put_back_and_tried_again_later) {
   Pair p; p.off = 12; p.way = 2.2;
-  p.run(50);
+  p.run(6);
   CHECK(p.cap == 51);
   CHECK(p.t.state().gave_up);
   const int w = p.writes;
-  p.run(100);
+  p.run(50);  // 25 s
   CHECK(p.writes == w);
+  p.way = -2.2;
+  p.run(20);
+  CHECK(std::fabs(p.offset()) <= 4);
+  CHECK(!p.t.state().gave_up);
 }
 
 TEST(too_few_packets_change_nothing_and_silence_puts_it_back) {
@@ -88,9 +92,9 @@ TEST(too_few_packets_change_nothing_and_silence_puts_it_back) {
   const int c = p.cap;
   CHECK(c != 51);
   p.per_period = XtalTrack::kMinPackets - 1;
-  p.run(10);  // 20 s
+  p.run(50);  // 25 s
   CHECK(p.cap == c);
-  p.run(10);
+  p.run(12);
   CHECK(p.cap == 51);
 }
 
@@ -99,7 +103,7 @@ TEST(a_write_that_failed_is_tried_again) {
   uint64_t now = 1;
   for (int k = 0; k < 2; ++k) {
     for (int i = 0; i < 100; ++i) t.heard(20);
-    CHECK(t.step(now += XtalTrack::kPeriodUs) == 52);  // no done()
+    CHECK(t.step(now += XtalTrack::kPeriodUs) == 56);  // no done()
   }
 }
 

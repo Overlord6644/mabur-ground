@@ -507,12 +507,12 @@ void RadioFrontend::follow_crystal() {
                    static_cast<int>(cfg_.card_id), cap, e.what());
     }
   }
-  if (cap < 0 && now - xtal_said_ < 5000000) return;
+  if (now - xtal_said_ < (cap < 0 ? 5000000 : 1000000)) return;
   xtal_said_ = now;
   const auto s = xtal_.state();
   std::fprintf(stderr, "maburgs crystal card %d: offset %.1f, %ld packets, trim %d%s, %llu us\n",
                static_cast<int>(cfg_.card_id), s.offset, s.packets, s.cap,
-               s.gave_up ? " (does not obey, left alone)" : "",
+               s.gave_up ? " (does not obey, left for a while)" : "",
                (unsigned long long)(mono_us_now() - now));
 }
 
