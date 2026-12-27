@@ -141,6 +141,7 @@ class RadioFrontend : public LinkCard {
   std::atomic<bool> acks_{false};
   wyvern::AckGuard ack_guard_;
   wyvern::AckPower ack_power_;
+  bool ack_room_ = false;  // the sending thread's
   int ack_qdb_ = 0;  // set now; the sending side only
 
   Cfg cfg_;

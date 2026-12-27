@@ -475,8 +475,14 @@ bool RadioFrontend::send_control(const std::vector<uint8_t>& body) {
                    q ? "low, the drone is near" : "full", (unsigned long long)(mono_us_now() - t0));
     }
   }
+  const bool room = ack_power_.room(mono_us_now());  // Wyvern: always asked, it keeps a state
+  if (acks_.load(std::memory_order_acquire) && room != ack_room_) {
+    ack_room_ = room;
+    std::fprintf(stderr, "maburgs ack card %d: repeats %s\n", static_cast<int>(cfg_.card_id),
+                 room ? "on" : "off, weak signal");
+  }
   const auto frame = build_control_frame(tx_seq_, body.data(), body.size(),
-                                         acks_.load(std::memory_order_acquire) &&
+                                         acks_.load(std::memory_order_acquire) && room &&
                                              ack_guard_.on(mono_us_now()));
   tx_seq_ = static_cast<uint16_t>((tx_seq_ + 1) & 0xFFF);
   bool ok = false;
