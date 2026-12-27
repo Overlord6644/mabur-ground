@@ -17,8 +17,8 @@ namespace maburgs {
 
 struct NarrowCfg {
   bool enable = false;
-  double ten_dbm = -96.0;    // best antenna, smoothed: below it 10 MHz ...
-  double five_dbm = -102.0;  // ... and below this 5; -200: never 5
+  double ten_dbm = -86.0;    // best antenna, smoothed: below it 10 MHz ...
+  double five_dbm = -92.0;   // ... and below this 5; -200: never 5
   double back_db = 4.0;      // back this much above
   int hold_ms = 1500;        // but not sooner
 };

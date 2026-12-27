@@ -30,6 +30,8 @@ Out fly(std::function<double(double)> signal, bool on, int ms, unsigned seed, bo
   std::uniform_real_distribution<double> U(0, 1);
   NarrowCfg c;
   c.enable = on;
+  c.ten_dbm = -96;  // for the radio of this test
+  c.five_dbm = -102;
   if (!five) c.five_dbm = -200;
   NarrowCtl gnd(c);
   NarrowLink cam;
