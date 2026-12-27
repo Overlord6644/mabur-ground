@@ -146,6 +146,11 @@ class VrxController {
   // RefreshRequester each tick.
   void set_idr_epoch(uint8_t e) { idr_epoch_ = e; }
   void set_refresh_wait(bool w) { refresh_wait_ = w; }  // Wyvern
+  // Wyvern: 10 and 5 MHz (narrow_ctl.h): the width asked for, the one this radio
+  // is at (0 = wide), the search bits (rc::kSeeks*), RCFs every 10 ms meanwhile.
+  void set_narrow(uint8_t order, uint8_t at, uint8_t seeks, bool fast);
+  // 10 or 5: the drone's last Telem says it is there or going there; 0: wide.
+  uint8_t peer_narrow() const { return peer_narrow_; }
   // Phase lock: maburplay's sensor-rate offset (via RecControl), carried in
   // every RCF. 0 = no steering.
   void set_snr_off(int16_t mfps) { snr_off_ = mfps; }
@@ -219,6 +224,8 @@ class VrxController {
   uint8_t rec_wish_ = 0;
   uint8_t idr_epoch_ = 0;
   bool refresh_wait_ = false;
+  uint8_t narrow_order_ = 0, narrow_at_ = 0, narrow_seeks_ = 0, peer_narrow_ = 0;  // Wyvern
+  bool narrow_fast_ = false;
   bool wait_sent_ = false;
   double last_rcf_ms_ = -1e18;
   int16_t snr_off_ = 0;

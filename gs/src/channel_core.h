@@ -177,6 +177,7 @@ struct ChannelTickIn {
   bool cal_running = false;    // CalSession::running()
   bool version_mismatch = false;   // VrxState::VERSION_MISMATCH: found, so the search stops
   int tx_card = 0;             // TxSelector::selected()
+  bool narrow = false;         // Wyvern: at 10 or 5 MHz or on the way: no hop, no verdict on the channel
   const Aggregator* agg = nullptr;   // per-card crc_fail/rssi_ema/snr_ema, decoder stats
 };
 

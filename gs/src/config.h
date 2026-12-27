@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "narrow_ctl.h"
 #include "ladder_controller.h"
 #include "mabur/channel_set.h"
 #include "mabur/link_key.h"
@@ -220,6 +221,7 @@ struct LinkCfg {
   // struct default duplicates each rung's value into both fields.
   int refresh_retry_ms = 300;  // Wyvern: a keyframe that did not come is asked for again after this
   int refresh_feedback_ms = 0;  // Wyvern: while one is awaited, an RCF this often; 0 = no more than feedback_ms
+  NarrowCfg narrow;            // Wyvern: 10 and 5 MHz (narrow_ctl.h)
   LadderCfg ladder_cfg{{{0, 2.0, 2.0},
                         {2, 1.0, 1.0},
                         {4, 0.5, 0.5},

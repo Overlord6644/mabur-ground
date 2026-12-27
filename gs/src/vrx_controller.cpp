@@ -27,7 +27,26 @@ VrxController::VrxController(VrxCfg cfg)
       rz_(VrxRzConfig{1000, 20, cfg.op_channel, cfg.rz_nonce, cfg.beacon_keepalive_ms}),
       cur_op_(op_from_rung(ctrl_.op())) {}
 
-void VrxController::sync_op_() { cur_op_ = op_from_rung(ctrl_.op()); }
+// Wyvern: a rung on a narrow channel. Nothing faster than mcs 2 there: the wide
+// channel is near by then, and carries more.
+static OpPoint narrow_op(OpPoint op, uint8_t width) {
+  if (width) {
+    op.mcs = std::min(op.mcs, 2);
+    op.bw = width;
+  }
+  return op;
+}
+
+void VrxController::sync_op_() { cur_op_ = narrow_op(op_from_rung(ctrl_.op()), narrow_at_); }
+
+void VrxController::set_narrow(uint8_t order, uint8_t at, uint8_t seeks, bool fast) {
+  const bool moved = at != narrow_at_;
+  narrow_order_ = order;
+  narrow_at_ = at;
+  narrow_seeks_ = seeks;
+  narrow_fast_ = fast;
+  if (moved && cfg_.pin_mcs < 0) sync_op_();
+}
 
 void VrxController::on_video(double now_ms) { rz_.feed_video(now_ms); }
 
@@ -46,6 +65,7 @@ void VrxController::on_rc_frame(const uint8_t* buf, size_t len, double now_ms) {
   if (adopted_new) {
     peer_caps_ = 0;  // caps and width arrive in Telem
     peer_width_ = 0;
+    peer_narrow_ = 0;
     peer_caps_known_ = false;
     seq32_ = 0;
     rcfs_since_adopt_ = 0;
@@ -58,7 +78,8 @@ void VrxController::on_rc_frame(const uint8_t* buf, size_t len, double now_ms) {
 void VrxController::note_telem(const mabur::rc::Telem& t, double now_ms) {
   rz_.note_peer_alive(now_ms);
   peer_caps_ = t.chip_caps;
-  peer_width_ = t.width;
+  peer_narrow_ = t.width == 10 || t.width == 5 ? t.width : 0;  // Wyvern
+  if (!peer_narrow_) peer_width_ = t.width;
   peer_caps_known_ = true;
   if (t.state == 2 && move_armed_) {
     move_edge_ = true;
@@ -95,7 +116,8 @@ std::optional<VrxController::Out> VrxController::step(double now_ms,
   const bool due = now_ms - last_fb_ms_ >= cfg_.feedback_ms;
   // Once more when it came, so that the camera stops repeating it.
   if (!due && !((refresh_wait_ || wait_sent_) && cfg_.refresh_feedback_ms > 0 &&
-                now_ms - last_rcf_ms_ >= cfg_.refresh_feedback_ms))
+                now_ms - last_rcf_ms_ >= cfg_.refresh_feedback_ms) &&
+      !(narrow_fast_ && now_ms - last_rcf_ms_ >= 10))
     return std::nullopt;
   last_rcf_ms_ = now_ms;
   if (due) last_fb_ms_ = now_ms;
@@ -126,15 +148,19 @@ std::optional<VrxController::Out> VrxController::step(double now_ms,
 mabur::rc::Rcf VrxController::build_rcf() {
   ++seq32_;
   mabur::rc::Rcf r;
+  // Wyvern: asked for at the width to come; without one, the rung's own.
+  const OpPoint asked = cfg_.pin_mcs >= 0 ? cur_op_ : narrow_op(op_from_rung(ctrl_.op()), narrow_order_);
   r.seq = static_cast<uint16_t>(seq32_);
   r.profile = mabur::rc::encode_profile(
       cur_op_.vht ? mabur::rc::PhyMode::VHT : mabur::rc::PhyMode::HT,
-      static_cast<uint8_t>(cur_op_.mcs), static_cast<uint8_t>(cur_op_.bw));
+      static_cast<uint8_t>(asked.mcs), static_cast<uint8_t>(asked.bw));
   r.fec_overhead_base = cur_op_.overhead_base;
   r.fec_overhead_enh = cur_op_.overhead_enh;
   r.hop_ch = hop_ch_;
   r.hop_epoch = hop_epoch_;
-  r.rec = static_cast<uint8_t>(rec_wish_ | (refresh_wait_ ? mabur::rc::kRefreshWait : 0));  // Wyvern
+  r.rec = static_cast<uint8_t>(rec_wish_ | (refresh_wait_ ? mabur::rc::kRefreshWait : 0) |  // Wyvern
+                               (narrow_at_ == 10 ? mabur::rc::kSentTen : narrow_at_ == 5 ? mabur::rc::kSentFive : 0) |
+                               narrow_seeks_);
   wait_sent_ = refresh_wait_;
   r.idr_epoch = idr_epoch_;
   r.snr_off = snr_off_;
@@ -151,8 +177,9 @@ mabur::rc::Rcf VrxController::build_rcf() {
     // The PROBE rung's own width, not the current op's: sitting on 20/4
     // with 40/3 above, the probe must fly 40 MHz.
     const Rung& prung = cfg_.ladder.ladder[static_cast<std::size_t>(pr)];
+    const OpPoint probe = narrow_op(op_from_rung(prung), narrow_order_);  // Wyvern
     r.probe_profile = mabur::rc::encode_profile(
-        mode, static_cast<uint8_t>(prung.mcs), static_cast<uint8_t>(prung.bw));
+        mode, static_cast<uint8_t>(probe.mcs), static_cast<uint8_t>(probe.bw));
   }
   return r;
 }

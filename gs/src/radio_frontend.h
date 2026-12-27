@@ -104,6 +104,7 @@ class RadioFrontend : public LinkCard {
   // -- the width is then still recorded as desired, so the next
   // open_and_start() comes up at it.
   bool set_width(uint8_t ch, uint8_t width_mhz) override;
+  bool set_narrow(uint8_t mhz) override;
   uint8_t width() const override { return width_.load(std::memory_order_acquire); }  // current/desired RX width
   ScoutEnergy read_energy(bool with_nhm) override;  // GetRxEnergy -> ScoutEnergy
   ScoutEnergy read_energy_scout() override;         // GetRxEnergyScout -> ScoutEnergy
@@ -177,6 +178,7 @@ class RadioFrontend : public LinkCard {
   // RX width the card is tuned to, or will InitWrite at on the next open
   // (set_width() records it even pre-ready). Seeded from cfg_.width_mhz.
   std::atomic<uint8_t> width_{20};
+  std::atomic<uint8_t> narrow_{0};  // Wyvern: 10, 5, or 0 = width_
   // What on_packet() stamps RxBody::rx_channel with: the channel this card
   // is KNOWN to have been tuned to when the frame arrived. Distinct from
   // channel_ (the commanded position, published after FastRetune returns)

@@ -262,6 +262,14 @@ void GsCore::mav_cal_send(std::vector<uint8_t> frame) {
 // on the channel core; every other verb is the parameter client's.
 std::optional<std::string> GsCore::extra_verb(const std::string& v, const std::string& r) {
   if (v == "observe") return chan.observe_verb(r);
+  if (v == "narrow") {  // Wyvern, for the bench: narrow auto|0|10|5
+    if (r == "auto") narrow.force(std::nullopt);
+    else if (r == "0" || r == "10" || r == "5") narrow.force(static_cast<uint8_t>(std::stoi(r)));
+    else return "err usage: narrow auto|0|10|5";
+    return maburgs::strf("ok narrow %s, at %u, signal %.0f, changes %ld, failed %ld, lost %ld, found %ld", r.c_str(),
+                         static_cast<unsigned>(narrow.at()), narrow.level_dbm(), narrow.switches(), narrow.failures(),
+                         narrow.lost(), narrow.found());
+  }
   return params.handle_verb(v, r, host.now_ms());
 }
 
@@ -468,6 +476,7 @@ void GsCore::on_rx(const mabur::node::RxBody& m, uint64_t batch_drain_us) {
   if (maburgs::route_cal_body(cal_session, m.card_id, m.body.data(), m.body.size(),
                               cal_rssi_dbm, m.crc_ok, m.mono_us / 1000) != 0)
     return;
+  if (m.crc_ok && m.mono_us > narrow_tuned_us) narrow_heard_ms = static_cast<double>(m.mono_us) / 1000.0;  // Wyvern
   chan.on_rc_body(m.rx_channel);   // read by the rc sink inside on_rx_body()
   rx.on_rx_body(m);
   // A frame of another RC_VERSION other than the frozen DISC_ACK (which
@@ -540,6 +549,39 @@ void GsCore::on_rx(const mabur::node::RxBody& m, uint64_t batch_drain_us) {
   }
 }
 
+// Wyvern: 10 and 5 MHz (narrow_ctl.h).
+void GsCore::narrow_tick(double now) {
+  maburgs::NarrowCtl::In in;
+  in.now = now;
+  in.may = vrx.link_state() == maburgs::VrxState::SESSION && vrx.pin_mcs() < 0 && !cal_session.running() &&
+           !chan.hopping() && (vrx.peer_caps() & mabur::rc::CAP_NARROW) != 0;
+  in.rssi_dbm = last_health.rf_rssi_dbm;
+  in.slow = vrx.cur_op().bw != 40 && vrx.cur_op().mcs <= 1;
+  in.camera = vrx.peer_narrow();
+  in.heard_ms = narrow_heard_ms;
+  const bool searched = narrow.searching();
+  const long fails = narrow.failures();
+  const uint8_t order = narrow.order();
+  if (const auto to = narrow.step(in)) {
+    for (int i = 0; i < n_cards; ++i) {
+      const auto lk = chan.hold_card(i);
+      fronts[static_cast<size_t>(i)]->set_narrow(*to);
+    }
+    narrow_tuned_us = host.now_us();
+    narrow.tuned(static_cast<double>(narrow_tuned_us) / 1000.0);
+  }
+  if (order != narrow.order() || searched != narrow.searching() || fails != narrow.failures())
+    host.log(maburgs::strf("maburgs narrow: %s, asks for %u, at %u, signal %.0f dBm (%ld changes, %ld failed, "
+                           "%ld times lost, %ld found)",
+                           narrow.searching() ? "searches" : narrow.busy() ? "changes" : "steady",
+                           static_cast<unsigned>(narrow.order()), static_cast<unsigned>(narrow.at()), narrow.level_dbm(),
+                           narrow.switches(), narrow.failures(), narrow.lost(), narrow.found()));
+  const bool on = in.may && narrow.enabled();
+  vrx.set_narrow(narrow.order(), narrow.at(),
+                 static_cast<uint8_t>(on ? mabur::rc::kSeeksTen | (narrow.five() ? mabur::rc::kSeeksFive : 0) : 0),
+                 narrow.busy());
+}
+
 void GsCore::tick(uint64_t drained_ms, bool dump_now) {
   // ---- link tick: reaches the process only through host and logs ----
   rx.update_gap(drained_ms);
@@ -597,7 +639,7 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
   // every prod build, unlike loss_ctl above (cal_control.h).
   const bool mav_linked = vrx.link_state() == maburgs::VrxState::SESSION;
   cal_session.set_peer(
-      mav_linked,
+      mav_linked && narrow.at() == 0,  // Wyvern: a calibration only from the wide channel
       mav_linked && !vrx.peer_caps_known()
           ? std::nullopt
           : std::optional<bool>(mav_linked && (vrx.peer_caps() & mabur::rc::CAP_CALIBRATE)),
@@ -762,6 +804,7 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
   cin.cal_running = cal_session.running();
   cin.version_mismatch = version_mismatch;
   cin.tx_card = sel.selected();
+  cin.narrow = narrow.at() != 0 || narrow.busy();
   cin.agg = &agg;
   chan.tick(cin);
   const bool fw = in_session;
@@ -829,6 +872,7 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
                       f.evm_db[1], f.first_ms);
     }
 
+  narrow_tick(static_cast<double>(host.now_us()) / 1000.0);
   if (auto out = vrx.step(now_ms, health)) {
     // Window boundary (window == RCF period): the starvation gate's
     // packet snapshot and the RF staleness snapshot, link_health.cpp.
@@ -881,7 +925,7 @@ void GsCore::tick(uint64_t drained_ms, bool dump_now) {
       maburgs::SlotFrame sf{
           k + 1 == targets.size() ? std::move(out->frame) : out->frame,
           vrx.rcf_seq(), targets[k], !out->is_disc};
-      if (!rcf_slot.offer(sf, drained_ms, false) &&
+      if (!rcf_slot.offer(sf, drained_ms, narrow.busy()) &&
           !cal_session.radio_silent(drained_ms))
         send_control_frame(sf);
     }

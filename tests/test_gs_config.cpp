@@ -834,6 +834,23 @@ TEST(ladder_rung_with_base_below_enh_overhead_is_rejected) {
   CHECK(ok.link.ladder_cfg.ladder.size() == 1);
 }
 
+// Wyvern: the 10 and 5 MHz switch is off unless asked for.
+TEST(link_narrow_is_off_by_default_and_checked) {
+  auto cfg = maburgs::load_config(write_tmp("[radio]\ntx_card = 0\n"));
+  CHECK(!cfg.link.narrow.enable);
+  cfg = maburgs::load_config(write_tmp("[link.narrow]\nenable = true\nten_dbm = -94\nfive_dbm = -101\nback_db = 3\nhold_ms = 900\n"));
+  CHECK(cfg.link.narrow.enable);
+  CHECK(cfg.link.narrow.ten_dbm == -94.0);
+  CHECK(cfg.link.narrow.five_dbm == -101.0);
+  CHECK(cfg.link.narrow.back_db == 3.0);
+  CHECK(cfg.link.narrow.hold_ms == 900);
+  for (const char* bad : {"[link.narrow]\nten_dbm = -100\nfive_dbm = -90\n", "[link.narrow]\nwidth = 10\n"}) {
+    bool threw = false;
+    try { maburgs::load_config(write_tmp(bad)); } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+  }
+}
+
 MTEST_MAIN
 
 TEST(gs_config_rejects_static_offset_qdb) {

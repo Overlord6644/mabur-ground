@@ -416,7 +416,7 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
                 "rssi_floor_dbm", "floor_margin_db", "floor_ms",
                 "rung_stats", "fade", "probe",
                 "rcf_slot_hold_ms", "arrival_guard_syms",
-                "nack",
+                "nack", "narrow",
                 "key_file", "key"});
     c.link.key_file = get_str(r, "key_file", "/etc/mabur.key", "link");
     // Read by presence: link.key is an optional web-overlay key,
@@ -598,6 +598,18 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted,
       fc.min_rung = static_cast<int>(get_int(fj, "min_rung", 2, 0, 15, "link.fade"));
     } else {
       note_default("link", "fade", "(section absent)");
+    }
+    // Wyvern: the 10 and 5 MHz switch (narrow_ctl.h). Absent = off.
+    if (r.contains("narrow")) {
+      const Value& nj = r["narrow"];
+      check_keys(nj, "link.narrow", {"enable", "ten_dbm", "five_dbm", "back_db", "hold_ms"});
+      auto& nc = c.link.narrow;
+      nc.enable = get_bool(nj, "enable", nc.enable, "link.narrow");
+      nc.ten_dbm = get_num(nj, "ten_dbm", nc.ten_dbm, -120.0, -40.0, "link.narrow");
+      nc.five_dbm = get_num(nj, "five_dbm", nc.five_dbm, -200.0, -40.0, "link.narrow");
+      nc.back_db = get_num(nj, "back_db", nc.back_db, 0.5, 20.0, "link.narrow");
+      nc.hold_ms = static_cast<int>(get_int(nj, "hold_ms", nc.hold_ms, 0, 60000, "link.narrow"));
+      if (nc.five_dbm > nc.ten_dbm) fail("link.narrow.five_dbm", "must not be above ten_dbm");
     }
     // Software NACK (docs/fec-nack.md). settle is adaptive (no key).
     if (r.contains("nack")) {

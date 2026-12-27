@@ -31,6 +31,8 @@ class LinkCard : public ScoutRadio {
   virtual uint64_t tx_fail() const = 0;
   // tuning; false = not applied, caller keeps its old cur_ch
   virtual bool set_width(uint8_t ch, uint8_t width_mhz) = 0;
+  // Wyvern: 10 or 5 MHz on the channel it is on; 0 = back to width().
+  virtual bool set_narrow(uint8_t mhz) { (void)mhz; return false; }
   virtual uint8_t channel() const = 0;
   virtual uint8_t width() const = 0;
   virtual int tuned_central() = 0;   // -1 unknown

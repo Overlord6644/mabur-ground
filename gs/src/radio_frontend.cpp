@@ -172,6 +172,7 @@ bool RadioFrontend::open_and_start() {
                            ? SelectedChannel{cfg_.channel, mabur::ht40_offset(cfg_.channel), CHANNEL_WIDTH_40}
                            : SelectedChannel{cfg_.channel, 0, CHANNEL_WIDTH_20});
     channel_.store(cfg_.channel, std::memory_order_release);
+    narrow_.store(0, std::memory_order_release);
     rx_channel_.store(cfg_.channel, std::memory_order_release);
     {
       const devourer::AdapterCaps ac = device_->GetAdapterCaps();
@@ -259,7 +260,10 @@ void RadioFrontend::on_packet(const Packet& pkt) {
     own_.fetch_add(1, std::memory_order_relaxed);
     if (a.physt) ack_power_.heard(std::max(a.rssi[0], a.rssi[1]), now);  // Wyvern
     // Wyvern: only OFDM reports carry the offset; the video is HT, from 0x0C up
-    if (cfg_.xtal_track && a.physt && a.data_rate >= 0x0C) xtal_.heard(a.cfo_tail);
+    if (cfg_.xtal_track && a.physt && a.data_rate >= 0x0C) {  // it counts double at 10 MHz, four times at 5
+      const uint8_t n = narrow_.load(std::memory_order_relaxed);
+      xtal_.heard(n ? a.cfo_tail * n / 20 : a.cfo_tail);
+    }
     if (wyvern::ack_from_camera(pkt.Data.data(), pkt.Data.size())) {
       ++ack_n_;
       if (pkt.Data[1] & 0x08) ++ack_again_;  // 802.11's retry bit
@@ -378,6 +382,30 @@ bool RadioFrontend::retune(uint8_t ch) {
                  static_cast<unsigned long long>(dbg_t0 / 1000),
                  static_cast<unsigned long long>(mono_us_now() - dbg_t0), tuned_central());
   rx_channel_.store(ch, std::memory_order_release);
+  return true;
+}
+
+// Always through 20, the steps proven on the radios (2026-12-27): 1 ms down to a
+// narrow channel, about 25 back up on this chip, 10 more from or to 40.
+bool RadioFrontend::set_narrow(uint8_t mhz) {
+  if (!ready_.load(std::memory_order_acquire) || !device_) return false;
+  const uint8_t from = narrow_.load(std::memory_order_acquire), ch = channel();
+  if (from == mhz) return true;
+  const uint64_t t0 = mono_us_now();
+  rx_channel_.store(0, std::memory_order_release);  // same blinding as retune()
+  try {
+    if (from) device_->FastSetBandwidth(CHANNEL_WIDTH_20);
+    else if (width() == 40) device_->SetMonitorChannel(SelectedChannel{ch, 0, CHANNEL_WIDTH_20});
+    if (mhz) device_->FastSetBandwidth(mhz == 10 ? CHANNEL_WIDTH_10 : CHANNEL_WIDTH_5);
+    else if (width() == 40)
+      device_->SetMonitorChannel(SelectedChannel{ch, mabur::ht40_offset(ch), CHANNEL_WIDTH_40});
+  } catch (const std::ios_base::failure&) {
+    return false;
+  }
+  narrow_.store(mhz, std::memory_order_release);
+  rx_channel_.store(ch, std::memory_order_release);
+  std::fprintf(stderr, "maburgs narrow: card %u at %u MHz, %llu us\n", static_cast<unsigned>(cfg_.card_id),
+               static_cast<unsigned>(mhz ? mhz : width()), (unsigned long long)(mono_us_now() - t0));
   return true;
 }
 

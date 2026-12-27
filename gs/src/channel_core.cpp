@@ -583,7 +583,7 @@ void ChannelCore::step_store_() {
 void ChannelCore::step_hop_edge_and_window_(const ChannelTickIn& in) {
   const double now_ms = in.now_ms;
   const uint64_t now_ms_u = now_ms_u_cur_;
-  const bool active = hop_active(in.in_session, in.cal_running);
+  const bool active = hop_active(in.in_session, in.cal_running) && !in.narrow;
   if (active != hop_was_active_) {
     hop_was_active_ = active;
     if (!active) dispatch_hop_action_(hopc_.on_session_lost(now_ms, plan_.op()), false, now_ms);
@@ -774,7 +774,7 @@ void ChannelCore::step_hop_edge_and_window_(const ChannelTickIn& in) {
 
 void ChannelCore::step_controller_(const ChannelTickIn& in) {
   const double now_ms = in.now_ms;
-  if (!hop_active(in.in_session, in.cal_running)) {
+  if (!hop_active(in.in_session, in.cal_running) || in.narrow) {
     pending_relocate_.reset();
     cal_reloc_tick_ = false;
     pin_reloc_tick_ = false;

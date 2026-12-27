@@ -665,6 +665,7 @@ TEST(key_mismatch_sends_no_rcf_and_reports) {
   CHECK(!vrx.peer_acked());
 }
 
+
 MTEST_MAIN
 
 // (c) Starvation guard: a decode-collapse window (zero completed base-layer
@@ -1134,4 +1135,51 @@ TEST(update_ctx_only_in_mismatch) {
   link(vrx, 2700, 0xBEEF0002);
   CHECK(!vrx.version_mismatch());
   CHECK(vrx.update_ctx().vtx_nonce == 0);
+}
+
+// Wyvern: the order is the RCF's width, the rec byte says where it was sent.
+TEST(rcf_carries_the_narrow_order_and_comes_faster) {
+  auto vrx = make();
+  double t = 0;
+  first_rcf(vrx, healthy(), t);
+  vrx.set_narrow(5, 10, mabur::rc::kSeeksTen | mabur::rc::kSeeksFive, true);
+  int sent = 0;
+  mabur::rc::Rcf last;
+  for (const double end = t + 200; t < end;) {
+    t += 5;
+    vrx.on_video(t);
+    if (auto out = vrx.step(t, healthy()); out && !out->is_disc) {
+      ++sent;
+      auto r = mabur::rc::parse_rcf(out->frame.data(), out->frame.size());
+      REQUIRE(r.has_value());
+      last = *r;
+    }
+  }
+  CHECK(sent >= 18);
+  mabur::rc::PhyMode mode;
+  uint8_t mcs = 0, bw = 0;
+  mabur::rc::decode_profile(last.profile, mode, mcs, bw);
+  CHECK(bw == 5);
+  CHECK((last.rec & 0xF8) == (mabur::rc::kSentTen | mabur::rc::kSeeksTen | mabur::rc::kSeeksFive));
+  CHECK(vrx.cur_op().bw == 10);
+  vrx.set_narrow(0, 0, 0, false);
+  CHECK(first_rcf(vrx, healthy(), t).rec == 0);
+  CHECK(vrx.cur_op().bw == 20);
+}
+
+// The wide width the ladder works with is not forgotten while the camera is narrow.
+TEST(a_narrow_telem_keeps_the_wide_width) {
+  auto vrx = make();
+  link(vrx, 0.0);
+  mabur::rc::Telem tm{};
+  tm.width = 40;
+  tm.chip_caps = mabur::rc::CAP_NARROW;
+  vrx.note_telem(tm, 10);
+  tm.width = 10;
+  vrx.note_telem(tm, 20);
+  CHECK(vrx.peer_narrow() == 10);
+  CHECK(vrx.peer_width() == 40);
+  tm.width = 40;
+  vrx.note_telem(tm, 30);
+  CHECK(vrx.peer_narrow() == 0);
 }

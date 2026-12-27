@@ -332,6 +332,10 @@ class GsCore {
   // config port.
   maburgs::ParamHost params{[&](const uint8_t* p, size_t n) { mav_tunnel.push_outbound(p, n); }};
   maburgs::WidthReconciler width_rec;
+  maburgs::NarrowCtl narrow{cfg.link.narrow};  // Wyvern
+  double narrow_heard_ms = -1e18;  // the drone's last packet, received after the last tuning
+  uint64_t narrow_tuned_us = 0;
+  void narrow_tick(double now);
 
   // MSP OSD sink: built at boot when msp.enable, and built/dropped by the
   // live `msp.enable` hook. The aggregator's sink is cleared before the
