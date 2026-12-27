@@ -236,7 +236,8 @@ bool RadioFrontend::open_and_start() {
 
 void RadioFrontend::on_packet(const Packet& pkt) {
   rx_frames_.fetch_add(1, std::memory_order_relaxed);
-  const auto& a = pkt.RxAtrib;
+  auto a = pkt.RxAtrib;
+  for (int i = 0; i < 2; ++i) a.rssi[i] = true_rssi(a.rssi[i]);  // Wyvern
   RxMeta meta;
   meta.crc_err = a.crc_err;
   meta.data_rate = a.data_rate;

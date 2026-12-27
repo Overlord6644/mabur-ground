@@ -555,6 +555,7 @@ void GsCore::narrow_tick(double now) {
   in.now = now;
   in.may = vrx.link_state() == maburgs::VrxState::SESSION && vrx.pin_mcs() < 0 && !cal_session.running() &&
            !chan.hopping() && (vrx.peer_caps() & mabur::rc::CAP_NARROW) != 0;
+  in.lost = vrx.link_state() != maburgs::VrxState::SESSION || !vrx.peer_caps_known();
   in.rssi_dbm = last_health.rf_rssi_dbm;
   in.slow = vrx.cur_op().bw != 40 && vrx.cur_op().mcs <= 1;
   in.camera = vrx.peer_narrow();

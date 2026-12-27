@@ -55,6 +55,7 @@ Out fly(std::function<double(double)> signal, bool on, int ms, unsigned seed, bo
       const auto m = up.front();
       up.pop_front();
       if (t < cam_deaf || m.width != cam_w || !passes(s, m.width)) continue;
+      if (m.kind == 3) { if (t < gone_from) down.push_back({t + 1, 1, cam.at(), cam_w, 0}); continue; }  // DISC
       cam.rcf(m.want, m.width, (m.seeks & 1) != 0, (m.seeks & 2) != 0, t);
     }
     const bool alive = t < gone_from;
@@ -88,6 +89,7 @@ Out fly(std::function<double(double)> signal, bool on, int ms, unsigned seed, bo
       NarrowCtl::In in;
       in.now = t;
       in.may = t - heard < 1300 && t > 500;  // the session outlives a silence of 1 s
+      in.lost = !in.may;
       in.rssi_dbm = health;
       in.slow = true;
       in.camera = telem;
@@ -99,9 +101,11 @@ Out fly(std::function<double(double)> signal, bool on, int ms, unsigned seed, bo
         next_rcf = gnd_deaf;
       }
       if (t >= next_rcf && t >= gnd_deaf) {
-        next_rcf = t + (gnd.busy() ? 10 : 50);
+        next_rcf = t + (!in.may ? 20 : gnd.busy() ? 10 : 50);
+
         const uint8_t seeks = in.may && gnd.enabled() ? (gnd.five() ? 3 : 1) : 0;
-        up.push_back({t + 2, 2, gnd.order(), gnd_w, seeks});
+        if (in.may) up.push_back({t + 2, 2, gnd.order(), gnd_w, seeks});
+        else up.push_back({t + 2, 3, 0, gnd_w, 0});
       }
     }
     if (!same) ++o.apart;
@@ -164,6 +168,39 @@ TEST(behind_an_obstacle_they_find_each_other) {
   }
 }
 
+// As in the house on 2026-12-27: something still passes on the wide channel, too
+// little for the order and for a picture.
+TEST(an_order_that_does_not_get_through_does_not_keep_them_wide) {
+  int worst = 0;
+  long total = 0;
+  for (unsigned seed = 1; seed <= 100; ++seed) {
+    const Out o = fly([](double t) { return t < 5000 ? -80.0 : -105.0; }, true, 15000, seed);
+    CHECK(o.at_end == 5);
+    worst = std::max(worst, o.bad);
+    total += o.bad;
+  }
+  std::printf("  10 s at -105 dBm: no picture for %ld ms, at worst %d\n", total / 100, worst);
+  CHECK(worst < 2500);
+}
+
+// The drone turned round (2026-12-27): nothing at all for a while, the session gone,
+// then a signal that only the narrow channel carries. They had stayed apart 35 s.
+TEST(too_far_for_the_wide_channel_a_lost_session_starts_again_on_the_narrow_one) {
+  for (int gone : {1500, 3000, 8000, 20000}) {
+    int worst = 0;
+    long total = 0;
+    for (unsigned seed = 1; seed <= 100; ++seed) {
+      const Out o = fly([gone](double t) { return t < 5000 ? -80.0 : t < 5000 + gone ? -140.0 : -106.0; }, true,
+                        5000 + gone + 12000, seed);
+      CHECK(o.at_end == 5);
+      worst = std::max(worst, o.longest - gone);
+      total += o.longest - gone;
+    }
+    std::printf("  nothing for %d ms, then -106 dBm: back after %ld ms, at worst %d\n", gone, total / 100, worst);
+    CHECK(worst < 4500);
+  }
+}
+
 TEST(short_and_total_blackouts_end_together) {
   for (int len : {100, 300, 600, 1000, 2000, 5000})
     for (unsigned seed = 1; seed <= 60; ++seed) {
@@ -174,7 +211,7 @@ TEST(short_and_total_blackouts_end_together) {
 }
 
 TEST(a_camera_that_went_silent_leaves_the_ground_on_the_wide_channel) {
-  const Out o = fly([](double) { return -98.0; }, true, 12000, 3, true, 6000);
+  const Out o = fly([](double) { return -98.0; }, true, 140000, 3, true, 6000);
   CHECK(o.at_end == 0);
 }
 

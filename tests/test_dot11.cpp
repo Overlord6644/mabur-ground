@@ -64,4 +64,10 @@ TEST(short_frame_rejected) {
   CHECK(fill_rx_body(f.data(), f.size(), m, b) == RxVerdict::Short);
 }
 
+TEST(wyvern_a_signal_too_weak_for_the_byte_is_not_a_huge_one) {
+  CHECK(true_rssi(20) == 20);
+  CHECK(true_rssi(110) == 110);
+  CHECK(true_rssi(250) == 0);
+}
+
 MTEST_MAIN

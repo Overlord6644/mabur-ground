@@ -42,6 +42,10 @@ struct RxMeta {
   uint32_t tsfl = 0;
 };
 
+// Wyvern: the chip's power byte is dBm + 110. Under -110 dBm, as a poor antenna is
+// on a 10 or 5 MHz channel, it goes below 0 and round to 255: "+140 dBm".
+inline uint8_t true_rssi(uint8_t raw) { return raw > 110 ? 0 : raw; }
+
 enum class RxVerdict { Body, Short, Foreign };
 
 // dot11 frame (radiotap already stripped) -> RxBody. Foreign = CRC-good
